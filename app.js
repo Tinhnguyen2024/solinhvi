@@ -437,9 +437,26 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#adminBar').addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === 'thong-bao'));
     document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'tab-thong-bao'));
-    $('#adminPanel').scrollIntoView({ behavior: 'smooth' });
+    $('#adminCard').scrollIntoView({ behavior: 'smooth' });
   });
-  $('#btnOpenAdminLogin').addEventListener('click', openAdminLogin);
+  // Chạm/click 3 lần liên tiếp vào tiêu đề to SỔ LINH VỊ để mở bảng đăng nhập Quản trị
+  let titleTaps = 0, titleTapTimer = null;
+  $('#appTitle').addEventListener('click', () => {
+    titleTaps++;
+    clearTimeout(titleTapTimer);
+    if (titleTaps >= 3) {
+      titleTaps = 0;
+      if (isAdmin()) {
+        document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === 'thong-bao'));
+        document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'tab-thong-bao'));
+        $('#adminCard').scrollIntoView({ behavior: 'smooth' });
+      } else {
+        openAdminLogin();
+      }
+      return;
+    }
+    titleTapTimer = setTimeout(() => { titleTaps = 0; }, 1500);
+  });
   $('#adminLoginForm').addEventListener('submit', handleAdminLogin);
   $('#btnAdminLogout').addEventListener('click', adminLogout);
   $('#btnRefreshQueue').addEventListener('click', () => loadAdminQueue(true));
@@ -570,11 +587,32 @@ function utf8ToB64(str) {
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return btoa(bin);
 }
-function b64ToUtf8(b64) {
+function b64ToBytes(b64) {
   const bin = atob(b64.replace(/\s+/g, ''));
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+  return bytes;
+}
+function b64ToUtf8(b64) { return new TextDecoder().decode(b64ToBytes(b64)); }
+
+async function unlockAdminVault(password) {
+  const res = await fetch('admin-vault.json?t=' + Date.now(), { cache: 'no-store' });
+  if (res.status === 404) throw new Error('Chưa đặt mật khẩu Quản trị. Hãy mở app máy tính (Ctrl+Shift+S) → Tab Cấu hình GitHub → Đặt mật khẩu Admin.');
+  if (!res.ok) throw new Error('Không tải được khóa bảo mật (HTTP ' + res.status + ').');
+  const v = await res.json();
+  if (!window.crypto || !window.crypto.subtle) throw new Error('Trình duyệt cần mở qua HTTPS để giải mã mật khẩu.');
+  const salt = b64ToBytes(v.salt), iv = b64ToBytes(v.iv), ct = b64ToBytes(v.ct), mac = b64ToBytes(v.mac);
+  const baseKey = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: v.iter || 120000, hash: 'SHA-256' }, baseKey, 512);
+  const dk = new Uint8Array(bits);
+  const encKey = await crypto.subtle.importKey('raw', dk.slice(0, 32), { name: 'AES-CBC' }, false, ['decrypt']);
+  const macKey = await crypto.subtle.importKey('raw', dk.slice(32, 64), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify']);
+  const macInput = new Uint8Array(iv.length + ct.length);
+  macInput.set(iv, 0); macInput.set(ct, iv.length);
+  const okMac = await crypto.subtle.verify('HMAC', macKey, mac, macInput);
+  if (!okMac) throw new Error('Sai mật khẩu quản trị!');
+  const pt = await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, encKey, ct);
+  return JSON.parse(new TextDecoder().decode(pt));
 }
 
 function initAdmin() {
@@ -585,8 +623,8 @@ function initAdmin() {
 function syncAdminUi() {
   const on = isAdmin();
   document.body.classList.toggle('is-admin', on);
-  $('#adminGuest').hidden = on;
-  $('#adminPanel').hidden = !on;
+  $('#dataCard').hidden = !on;
+  $('#adminCard').hidden = !on;
   $('#adminBar').hidden = !on;
   if (on) {
     const label = ADM.name ? `${ADM.name} (${ADM.user}/${ADM.repo})` : `${ADM.user}/${ADM.repo}`;
@@ -596,26 +634,36 @@ function syncAdminUi() {
 }
 function openAdminLogin() {
   const det = detectGhFromUrl();
+  $('#admPass').value = '';
   $('#admUser').value = (ADM && ADM.user) || det.user;
   $('#admRepo').value = (ADM && ADM.repo) || det.repo;
   $('#admToken').value = '';
   $('#admName').value = (ADM && ADM.name) || '';
+  $('#admManualBox').open = false;
   showLayer('adminLoginModal', () => { $('#adminLoginModal').hidden = true; });
+  setTimeout(() => $('#admPass').focus(), 80);
 }
 async function handleAdminLogin(e) {
   e.preventDefault();
-  const user = $('#admUser').value.trim(), repo = $('#admRepo').value.trim();
-  const token = $('#admToken').value.trim(), name = $('#admName').value.trim();
-  const branch = detectGhFromUrl().branch || 'main';
+  const pass = $('#admPass').value.trim();
+  const name = $('#admName').value.trim();
+  let user = $('#admUser').value.trim(), repo = $('#admRepo').value.trim(), token = $('#admToken').value.trim();
+  let branch = detectGhFromUrl().branch || 'main';
   const btn = $('#btnDoAdminLogin');
   btn.disabled = true; btn.textContent = 'Đang xác thực…';
   try {
+    if (pass) {
+      const cfg = await unlockAdminVault(pass);
+      user = cfg.user; repo = cfg.repo; branch = cfg.branch || branch; token = cfg.token;
+    } else if (!user || !repo || !token) {
+      throw new Error('Vui lòng nhập mật khẩu quản trị.');
+    }
     const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(user)}/${encodeURIComponent(repo)}`, { headers: ghHeaders(token) });
-    if (res.status === 401) throw new Error('Token không hợp lệ hoặc đã hết hạn.');
-    if (res.status === 404) throw new Error('Không tìm thấy Repo hoặc Token chưa được cấp quyền cho Repo này.');
+    if (res.status === 401) throw new Error('Token GitHub không hợp lệ hoặc đã hết hạn.');
+    if (res.status === 404) throw new Error('Không tìm thấy Repo hoặc Token chưa được cấp quyền.');
     if (!res.ok) throw new Error('Lỗi xác thực GitHub (HTTP ' + res.status + ').');
     const info = await res.json();
-    if (info.permissions && info.permissions.push === false) throw new Error('Token này chỉ có quyền đọc, thiếu quyền Contents: Read and write.');
+    if (info.permissions && info.permissions.push === false) throw new Error('Token thiếu quyền Contents: Read and write.');
     ADM = { user, repo, branch: info.default_branch || branch, token, name };
     localStorage.setItem(ADMIN_KEY, JSON.stringify(ADM));
     closeTop();
@@ -625,7 +673,7 @@ async function handleAdminLogin(e) {
   } catch (err) {
     toast('⚠️ ' + err.message);
   } finally {
-    btn.disabled = false; btn.textContent = 'Xác thực & Đăng nhập';
+    btn.disabled = false; btn.textContent = 'Đăng nhập';
   }
 }
 function adminLogout() {
