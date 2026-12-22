@@ -18,11 +18,19 @@
 <header class="hero">
   <h1 id="appTitle">SỔ LINH VỊ</h1>
   <p id="appSub">Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến</p>
+  <button id="adminBar" class="admin-pill" hidden></button>
 </header>
 <nav class="tabs">
   <button class="tab active" data-tab="tra-cuu">Tra cứu &amp; Sơ đồ</button>
   <button class="tab" data-tab="thong-bao">Thông báo</button>
 </nav>
+<div id="installBanner" class="inst-bar" hidden>
+  <div class="inst-txt" id="instBarText">📲 Cài <b>Sổ Linh Vị</b> thành ứng dụng trên điện thoại</div>
+  <div class="inst-act">
+    <button id="btnBannerInstall" class="btn-inst">Cài app</button>
+    <button id="btnBannerClose" class="btn-inst-x" aria-label="Ẩn">✕</button>
+  </div>
+</div>
 
 <main>
   <section id="tab-tra-cuu" class="tab-page active">
@@ -70,6 +78,21 @@
         <b>iPhone (Safari):</b> bấm nút Chia sẻ ⬆ → <i>Thêm vào MH chính</i>.</p>
       </div>
     </div>
+    <div class="card">
+      <div class="card-title">🔐 Quản trị (dành cho người phụ trách)</div>
+      <div id="adminGuest">
+        <p class="muted">Khách tra cứu không cần đăng nhập. Người phụ trách đăng nhập để gửi yêu cầu thêm/sửa linh vị vào hàng đợi duyệt trên máy tính.</p>
+        <button id="btnOpenAdminLogin" class="btn-outline">Đăng nhập Quản trị</button>
+      </div>
+      <div id="adminPanel" hidden>
+        <p class="muted" id="adminStatus"></p>
+        <div class="btn-row">
+          <button id="btnRefreshQueue" class="btn-outline">🔄 Tải lại hàng đợi</button>
+          <button id="btnAdminLogout" class="btn-outline danger">🚪 Đăng xuất</button>
+        </div>
+        <div id="adminQueueList" class="queue-list"></div>
+      </div>
+    </div>
   </section>
 </main>
 
@@ -108,9 +131,75 @@
     <div id="detailBody"></div>
     <div class="btn-row">
       <button id="btnDetailMap" class="btn-primary">📍 Xem trên sơ đồ</button>
+      <button id="btnDetailEdit" class="btn-outline admin-only" hidden>✏️ Sửa / Xóa</button>
       <button id="btnShare" class="btn-outline">Chia sẻ</button>
       <button class="btn-outline" data-close>Đóng</button>
     </div>
+  </div>
+</div>
+
+<!-- Hướng dẫn cài app trên điện thoại -->
+<div id="installGuideModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="d-name">📲 Cài Sổ Linh Vị lên điện thoại</div>
+    <div id="installGuideBody" class="muted" style="margin-top:10px"></div>
+    <div class="btn-row">
+      <button type="button" class="btn-primary" data-close>Đã hiểu</button>
+    </div>
+  </div>
+</div>
+
+<!-- Đăng nhập Quản trị -->
+<div id="adminLoginModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="d-name">🔐 Đăng nhập Quản trị</div>
+    <p class="muted">Nhập mã truy cập GitHub (Token) 1 lần trên thiết bị này. Chỉ quản trị mới thấy nút thêm/sửa.</p>
+    <form id="adminLoginForm" class="m-form" autocomplete="off">
+      <label for="admUser">Tên tài khoản GitHub (User)</label>
+      <input id="admUser" type="text" placeholder="Ví dụ: tinhnguyen292019" required>
+      <label for="admRepo">Tên kho lưu trữ (Repo)</label>
+      <input id="admRepo" type="text" placeholder="Ví dụ: solinhvi" required>
+      <label for="admToken">Mã truy cập GitHub (Token)</label>
+      <input id="admToken" type="password" placeholder="github_pat_..." required>
+      <label for="admName">Tên người phụ trách (tùy chọn)</label>
+      <input id="admName" type="text" placeholder="Ví dụ: Ban Thư Ký">
+      <div class="btn-row">
+        <button type="submit" id="btnDoAdminLogin" class="btn-primary">Xác thực &amp; Đăng nhập</button>
+        <button type="button" class="btn-outline" data-close>Hủy</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Thêm / Sửa linh vị (gửi vào hàng đợi duyệt) -->
+<div id="editModal" class="modal" hidden>
+  <div class="modal-box">
+    <div class="d-name" id="editTitle">Sửa linh vị</div>
+    <p class="muted" id="editPosInfo"></p>
+    <form id="editForm" class="m-form" autocomplete="off">
+      <label for="edTen">Họ và tên *</label>
+      <input id="edTen" type="text" required placeholder="Nhập họ tên đầy đủ...">
+      <label for="edPd">Pháp danh</label>
+      <input id="edPd" type="text" placeholder="Pháp danh (nếu có)...">
+      <label for="edTuoi">Tuổi</label>
+      <input id="edTuoi" type="text" placeholder="Ví dụ: 82">
+      <label for="edNgay">Ngày mất (âm lịch)</label>
+      <input id="edNgay" type="text" placeholder="Ví dụ: 15-03-Ất Tỵ">
+      <label for="edSocu">Số cũ</label>
+      <input id="edSocu" type="text" placeholder="Số cũ (nếu có)...">
+      <label for="edHinh">Hình</label>
+      <input id="edHinh" type="text" placeholder="Có / Không...">
+      <label for="edNote">Ghi chú gửi người duyệt</label>
+      <input id="edNote" type="text" placeholder="Lý do thêm hoặc sửa...">
+      <small class="muted">Lưu ý: Yêu cầu sẽ vào <b>hàng đợi chờ duyệt</b> trên máy tính trước khi cập nhật vào File chốt và File gốc (không nhập SĐT tại đây để bảo mật).</small>
+      <div class="btn-row">
+        <button type="submit" id="btnSubmitEdit" class="btn-primary">📤 Gửi vào hàng đợi duyệt</button>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="btnProposeDelete" class="btn-outline danger" hidden>🗑 Đề xuất xóa vị trí này</button>
+        <button type="button" class="btn-outline" data-close>Hủy</button>
+      </div>
+    </form>
   </div>
 </div>
 
