@@ -354,6 +354,7 @@ function openDetail(r, fromMap) {
   ].filter(x => x[1]);
   $('#detailBody').innerHTML = `<div class="d-name">${esc(r.t)}</div><table class="d-table">${rows.map(x => `<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join('')}</table>`;
   $('#btnDetailMap').hidden = !!fromMap;
+  $('#btnDetailEdit').hidden = !isAdmin();
   showLayer('detail', () => { $('#detail').hidden = true; });
 }
 
@@ -419,11 +420,31 @@ document.addEventListener('DOMContentLoaded', () => {
     if (t.dataset.khu) { openKhu(t.dataset.khu); return; }
     if (t.dataset.o) { openO(+t.dataset.o); return; }
     if (t.dataset.rec) { const r = findRec(t.dataset.rec); if (r) openDetail(r, true); return; }
-    if (t.dataset.empty) { toast('Vị trí ' + t.dataset.empty + ' còn trống'); return; }
+    if (t.dataset.empty) {
+      if (isAdmin() && S.curKhu && S.curO) openEditModal('add', { k: S.curKhu, o: S.curO, s: +t.dataset.empty, t: '', tu: '', n: '', p: '', sc: '', h: '' });
+      else toast('Vị trí ' + t.dataset.empty + ' còn trống');
+      return;
+    }
+    if (t.dataset.cancelQ) { cancelQueueItem(t.dataset.cancelQ); return; }
   });
   $('#oSheet').addEventListener('click', e => { if (e.target.id === 'oSheet') closeTop(); });
   $('#detail').addEventListener('click', e => { if (e.target.id === 'detail') closeTop(); });
+  $('#adminLoginModal').addEventListener('click', e => { if (e.target.id === 'adminLoginModal') closeTop(); });
+  $('#editModal').addEventListener('click', e => { if (e.target.id === 'editModal') closeTop(); });
+  $('#installGuideModal').addEventListener('click', e => { if (e.target.id === 'installGuideModal') closeTop(); });
   $('#btnDetailMap').addEventListener('click', async () => { const r = S.detailRec; await closeAll(); openKhu(r.k, { o: r.o, s: r.s }); });
+  $('#btnDetailEdit').addEventListener('click', () => { if (isAdmin() && S.detailRec) openEditModal('edit', S.detailRec); });
+  $('#adminBar').addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === 'thong-bao'));
+    document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'tab-thong-bao'));
+    $('#adminPanel').scrollIntoView({ behavior: 'smooth' });
+  });
+  $('#btnOpenAdminLogin').addEventListener('click', openAdminLogin);
+  $('#adminLoginForm').addEventListener('submit', handleAdminLogin);
+  $('#btnAdminLogout').addEventListener('click', adminLogout);
+  $('#btnRefreshQueue').addEventListener('click', () => loadAdminQueue(true));
+  $('#editForm').addEventListener('submit', handleEditSubmit);
+  $('#btnProposeDelete').addEventListener('click', handleProposeDelete);
   $('#btnShare').addEventListener('click', async () => {
     const r = S.detailRec; const url = location.origin + location.pathname + '#vi=' + posCode(r);
     const text = `${r.t}${r.p ? ' (PD: ' + r.p + ')' : ''} – ${posText(r)}`;
@@ -437,20 +458,353 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('hashchange', handleHash);
 
   const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const ua = navigator.userAgent || '';
+  const isIOS = /iPhone|iPad|iPod/i.test(ua);
+  const isInApp = /Zalo|FBAN|FBAV|Messenger|Line\/|Instagram/i.test(ua);
+  const banner = $('#installBanner'), btnB = $('#btnBannerInstall'), txtB = $('#instBarText');
+
+  function showInstallGuide() {
+    let html = '';
+    if (isInApp) {
+      html = '<p><b>⚠️ Bạn đang mở trong ứng dụng Zalo / Facebook</b> nên chưa cài được app trực tiếp.</p>'
+        + '<p><b>Cách làm:</b><br>1. Bấm dấu <b>⋯</b> (hoặc <b>⋮</b>) ở góc trên bên phải màn hình.<br>'
+        + '2. Chọn <b>Mở bằng trình duyệt</b> (Chrome trên Android / Safari trên iPhone).<br>'
+        + '3. Sau khi mở bằng trình duyệt, bấm lại nút <b>Cài app</b>.</p>';
+    } else if (isIOS) {
+      html = '<p><b>Cách cài trên iPhone / iPad (Safari):</b><br>'
+        + '1. Nếu đang mở bằng Chrome/Zalo, hãy mở đường link này bằng trình duyệt <b>Safari</b>.<br>'
+        + '2. Bấm nút <b>Chia sẻ (⬆)</b> ở thanh dưới cùng màn hình.<br>'
+        + '3. Kéo xuống chọn <b>Thêm vào MH chính</b> → bấm <b>Thêm</b>.</p>';
+    } else {
+      html = '<p><b>Cách cài trên Android (Chrome / Edge / Samsung):</b><br>'
+        + '1. Bấm nút menu <b>⋮</b> ở góc trên bên phải trình duyệt.<br>'
+        + '2. Chọn <b>Cài đặt ứng dụng</b> (hoặc <b>Thêm vào màn hình chính</b> → <b>Cài đặt</b>).<br>'
+        + '3. Biểu tượng <b>Sổ Linh Vị</b> sẽ xuất hiện ngoài màn hình chính và dùng được cả khi mất mạng.</p>';
+    }
+    $('#installGuideBody').innerHTML = html;
+    showLayer('installGuideModal', () => { $('#installGuideModal').hidden = true; });
+  }
+
   if (isStandalone) {
+    banner.hidden = true;
     $('#installBox').innerHTML = '<p class="muted"><b>✅ Ứng dụng đã được cài đặt trên thiết bị này.</b> Bạn có thể tra cứu nhanh kể cả khi mất mạng.</p>';
   } else {
-    let deferred;
-    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('#btnInstall').hidden = false; });
-    $('#btnInstall').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('#btnInstall').hidden = true; });
+    let deferred = null;
+    const dismissed = sessionStorage.getItem('slv_hide_inst') === '1';
+    if (!dismissed) {
+      if (isInApp) {
+        txtB.innerHTML = '⚠️ Đang mở trong Zalo/Facebook – bấm <b>⋯ → Mở bằng trình duyệt</b> để cài app';
+        btnB.textContent = 'Xem cách mở';
+        banner.hidden = false;
+      } else if (isIOS) {
+        txtB.innerHTML = '📲 Cài <b>Sổ Linh Vị</b> lên màn hình chính iPhone (dùng được khi mất mạng)';
+        btnB.textContent = 'Cách cài';
+        banner.hidden = false;
+      } else {
+        txtB.innerHTML = '📲 Cài <b>Sổ Linh Vị</b> thành ứng dụng trên điện thoại';
+        btnB.textContent = 'Cài app';
+        banner.hidden = false;
+      }
+    }
+    $('#btnBannerClose').addEventListener('click', () => { banner.hidden = true; sessionStorage.setItem('slv_hide_inst', '1'); });
+    async function triggerInstall() {
+      if (deferred) {
+        deferred.prompt();
+        const choice = await deferred.userChoice;
+        if (choice && choice.outcome === 'accepted') banner.hidden = true;
+        deferred = null;
+        $('#btnInstall').hidden = true;
+      } else {
+        showInstallGuide();
+      }
+    }
+    btnB.addEventListener('click', triggerInstall);
+    $('#btnInstall').addEventListener('click', triggerInstall);
+    window.addEventListener('beforeinstallprompt', e => {
+      e.preventDefault();
+      deferred = e;
+      $('#btnInstall').hidden = false;
+      btnB.textContent = 'Cài đặt ngay';
+      if (sessionStorage.getItem('slv_hide_inst') !== '1') banner.hidden = false;
+    });
     window.addEventListener('appinstalled', () => {
       deferred = null;
+      banner.hidden = true;
       $('#installBox').innerHTML = '<p class="muted"><b>✅ Đã cài đặt ứng dụng thành công!</b> Mở biểu tượng <i>Sổ Linh Vị</i> ngoài màn hình chính để dùng như app.</p>';
     });
   }
 
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  initAdmin();
   loadData(false);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry && Date.now() - (S.lastCheck || 0) > 5 * 60e3) { S.lastCheck = Date.now(); loadData(false); } });
   S.lastCheck = Date.now();
 });
+
+/* ---------------- Quản trị & Hàng đợi duyệt (GitHub) ---------------- */
+const ADMIN_KEY = 'solinhvi_admin_v1';
+let ADM = null, ADM_QUEUE = [], EDIT_CTX = null;
+
+function isAdmin() { return !!(ADM && ADM.user && ADM.repo && ADM.token); }
+function detectGhFromUrl() {
+  const cfg = C.GITHUB || {};
+  let user = cfg.User || '', repo = cfg.Repo || '', branch = cfg.Branch || 'main';
+  const hm = location.hostname.match(/^([^.]+)\.github\.io$/i);
+  if (hm) {
+    if (!user) user = hm[1];
+    const seg = location.pathname.split('/').filter(Boolean)[0];
+    if (!repo && seg) repo = seg;
+  }
+  return { user, repo, branch };
+}
+function ghHeaders(tok) {
+  return {
+    Authorization: 'Bearer ' + tok,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+}
+function utf8ToB64(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function b64ToUtf8(b64) {
+  const bin = atob(b64.replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function initAdmin() {
+  try { const raw = localStorage.getItem(ADMIN_KEY); if (raw) ADM = JSON.parse(raw); } catch (e) { ADM = null; }
+  syncAdminUi();
+  if (isAdmin()) loadAdminQueue(false);
+}
+function syncAdminUi() {
+  const on = isAdmin();
+  document.body.classList.toggle('is-admin', on);
+  $('#adminGuest').hidden = on;
+  $('#adminPanel').hidden = !on;
+  $('#adminBar').hidden = !on;
+  if (on) {
+    const label = ADM.name ? `${ADM.name} (${ADM.user}/${ADM.repo})` : `${ADM.user}/${ADM.repo}`;
+    $('#adminStatus').innerHTML = `Đang đăng nhập Quản trị: <b>${esc(label)}</b>.<br>Chạm vào một linh vị để <b>Sửa/Xóa</b>, hoặc chạm vào <b>vị trí trống</b> trên sơ đồ để <b>Thêm mới</b>.`;
+    $('#adminBar').textContent = `🔐 Quản trị · Hàng đợi: ${ADM_QUEUE.length}`;
+  }
+}
+function openAdminLogin() {
+  const det = detectGhFromUrl();
+  $('#admUser').value = (ADM && ADM.user) || det.user;
+  $('#admRepo').value = (ADM && ADM.repo) || det.repo;
+  $('#admToken').value = '';
+  $('#admName').value = (ADM && ADM.name) || '';
+  showLayer('adminLoginModal', () => { $('#adminLoginModal').hidden = true; });
+}
+async function handleAdminLogin(e) {
+  e.preventDefault();
+  const user = $('#admUser').value.trim(), repo = $('#admRepo').value.trim();
+  const token = $('#admToken').value.trim(), name = $('#admName').value.trim();
+  const branch = detectGhFromUrl().branch || 'main';
+  const btn = $('#btnDoAdminLogin');
+  btn.disabled = true; btn.textContent = 'Đang xác thực…';
+  try {
+    const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(user)}/${encodeURIComponent(repo)}`, { headers: ghHeaders(token) });
+    if (res.status === 401) throw new Error('Token không hợp lệ hoặc đã hết hạn.');
+    if (res.status === 404) throw new Error('Không tìm thấy Repo hoặc Token chưa được cấp quyền cho Repo này.');
+    if (!res.ok) throw new Error('Lỗi xác thực GitHub (HTTP ' + res.status + ').');
+    const info = await res.json();
+    if (info.permissions && info.permissions.push === false) throw new Error('Token này chỉ có quyền đọc, thiếu quyền Contents: Read and write.');
+    ADM = { user, repo, branch: info.default_branch || branch, token, name };
+    localStorage.setItem(ADMIN_KEY, JSON.stringify(ADM));
+    closeTop();
+    syncAdminUi();
+    toast('Đăng nhập Quản trị thành công');
+    loadAdminQueue(false);
+  } catch (err) {
+    toast('⚠️ ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Xác thực & Đăng nhập';
+  }
+}
+function adminLogout() {
+  ADM = null; ADM_QUEUE = [];
+  localStorage.removeItem(ADMIN_KEY);
+  $('#adminQueueList').innerHTML = '';
+  syncAdminUi();
+  toast('Đã đăng xuất chế độ Quản trị');
+}
+
+function openEditModal(mode, rec) {
+  EDIT_CTX = { mode, rec };
+  $('#editTitle').textContent = mode === 'add' ? '➕ Thêm linh vị mới' : '✏️ Sửa thông tin linh vị';
+  $('#editPosInfo').innerHTML = `Vị trí: <b>${esc(posText(rec))}</b> (${esc(posCode(rec))})`;
+  $('#edTen').value = rec.t || '';
+  $('#edPd').value = rec.p || '';
+  $('#edTuoi').value = rec.tu || '';
+  $('#edNgay').value = rec.n || '';
+  $('#edSocu').value = rec.sc || '';
+  $('#edHinh').value = rec.h || '';
+  $('#edNote').value = '';
+  $('#btnProposeDelete').hidden = (mode === 'add');
+  showLayer('editModal', () => { $('#editModal').hidden = true; EDIT_CTX = null; });
+}
+
+async function submitQueuePayload(payload) {
+  const path = `queue/pending/${payload.id}.json`;
+  const api = `https://api.github.com/repos/${encodeURIComponent(ADM.user)}/${encodeURIComponent(ADM.repo)}/contents/${path}`;
+  const body = {
+    message: `Hang doi [${payload.action}] ${payload.khu}-${payload.o}-${payload.stt}`,
+    content: utf8ToB64(JSON.stringify(payload, null, 2)),
+    branch: ADM.branch || 'main'
+  };
+  const res = await fetch(api, {
+    method: 'PUT',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders(ADM.token)),
+    body: JSON.stringify(body)
+  });
+  if (!res.ok) {
+    const t = await res.text().catch(() => '');
+    throw new Error(`Không gửi được lên GitHub (HTTP ${res.status})${res.status === 403 ? ' – kiểm tra quyền Contents: Read and write' : ''}. ${t.slice(0, 80)}`);
+  }
+}
+
+function makeQueueId(r) {
+  const now = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const rnd = Math.random().toString(36).slice(2, 6);
+  return `${ts}_${r.k}-${r.o}-${r.s}_${rnd}`;
+}
+
+async function handleEditSubmit(e) {
+  e.preventDefault();
+  if (!isAdmin() || !EDIT_CTX) return;
+  const r = EDIT_CTX.rec;
+  const ten = $('#edTen').value.trim();
+  if (!ten) { toast('Vui lòng nhập họ và tên'); return; }
+  const btn = $('#btnSubmitEdit');
+  btn.disabled = true; btn.textContent = 'Đang gửi vào hàng đợi…';
+  try {
+    const payload = {
+      id: makeQueueId(r),
+      time: new Date().toISOString(),
+      by: ADM.name || ADM.user,
+      action: EDIT_CTX.mode,
+      khu: r.k, o: r.o, stt: r.s, row: r.row || 0,
+      old: { t: r.t || '', p: r.p || '', tu: r.tu || '', n: r.n || '', sc: r.sc || '', h: r.h || '' },
+      new: {
+        t: ten, p: $('#edPd').value.trim(), tu: $('#edTuoi').value.trim(),
+        n: $('#edNgay').value.trim(), sc: $('#edSocu').value.trim(), h: $('#edHinh').value.trim()
+      },
+      note: $('#edNote').value.trim()
+    };
+    await submitQueuePayload(payload);
+    closeTop();
+    toast('✅ Đã gửi vào hàng đợi duyệt trên máy tính!');
+    loadAdminQueue(false);
+  } catch (err) {
+    toast('⚠️ ' + err.message);
+  } finally {
+    btn.disabled = false; btn.textContent = '📤 Gửi vào hàng đợi duyệt';
+  }
+}
+
+async function handleProposeDelete() {
+  if (!isAdmin() || !EDIT_CTX || EDIT_CTX.mode === 'add') return;
+  const r = EDIT_CTX.rec;
+  if (!confirm(`Đề xuất xóa linh vị "${r.t}" tại ${posText(r)} để trả về vị trí trống?\n(Yêu cầu sẽ chờ duyệt trên máy tính trước khi xóa khỏi Excel)`)) return;
+  const btn = $('#btnProposeDelete');
+  btn.disabled = true;
+  try {
+    const payload = {
+      id: makeQueueId(r),
+      time: new Date().toISOString(),
+      by: ADM.name || ADM.user,
+      action: 'delete',
+      khu: r.k, o: r.o, stt: r.s, row: r.row || 0,
+      old: { t: r.t || '', p: r.p || '', tu: r.tu || '', n: r.n || '', sc: r.sc || '', h: r.h || '' },
+      new: { t: '', p: '', tu: '', n: '', sc: '', h: '' },
+      note: $('#edNote').value.trim() || 'Đề xuất xóa trả vị trí trống'
+    };
+    await submitQueuePayload(payload);
+    closeTop();
+    toast('✅ Đã gửi yêu cầu xóa vào hàng đợi duyệt!');
+    loadAdminQueue(false);
+  } catch (err) {
+    toast('⚠️ ' + err.message);
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+async function loadAdminQueue(showToast) {
+  if (!isAdmin()) return;
+  const box = $('#adminQueueList');
+  if (showToast) toast('Đang tải hàng đợi từ GitHub…');
+  try {
+    const api = `https://api.github.com/repos/${encodeURIComponent(ADM.user)}/${encodeURIComponent(ADM.repo)}/contents/queue/pending?ref=${encodeURIComponent(ADM.branch || 'main')}&t=${Date.now()}`;
+    const res = await fetch(api, { headers: ghHeaders(ADM.token), cache: 'no-store' });
+    if (res.status === 404) { ADM_QUEUE = []; renderAdminQueue(); return; }
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const list = await res.json();
+    const files = Array.isArray(list) ? list.filter(x => x.type === 'file' && x.name.endsWith('.json')) : [];
+    const items = [];
+    for (const f of files) {
+      const r2 = await fetch(f.url, { headers: ghHeaders(ADM.token), cache: 'no-store' });
+      if (!r2.ok) continue;
+      const d = await r2.json();
+      try {
+        const obj = JSON.parse(b64ToUtf8(d.content));
+        obj._sha = d.sha; obj._path = f.path;
+        items.push(obj);
+      } catch (e) { }
+    }
+    items.sort((a, b) => String(b.time || '').localeCompare(String(a.time || '')));
+    ADM_QUEUE = items;
+    renderAdminQueue();
+    if (showToast) toast(`Có ${items.length} yêu cầu đang chờ duyệt`);
+  } catch (err) {
+    box.innerHTML = `<p class="muted">Không tải được hàng đợi: ${esc(err.message)}</p>`;
+  }
+}
+
+function renderAdminQueue() {
+  syncAdminUi();
+  const box = $('#adminQueueList');
+  if (!ADM_QUEUE.length) { box.innerHTML = '<p class="muted">Hiện không có yêu cầu nào đang chờ duyệt trên máy tính.</p>'; return; }
+  const tagTxt = a => a === 'add' ? 'THÊM MỚI' : a === 'delete' ? 'XÓA' : 'SỬA';
+  const cls = a => a === 'add' ? 'add' : a === 'delete' ? 'del' : '';
+  box.innerHTML = ADM_QUEUE.map(q => {
+    const d = q.time ? new Date(q.time).toLocaleString('vi-VN') : '';
+    const title = q.action === 'delete' ? `${q.old && q.old.t || '(trống)'} → [Trống]` : (q.action === 'add' ? q.new.t : `${q.old && q.old.t || ''} → ${q.new.t}`);
+    return `<div class="q-item ${cls(q.action)}">
+      <div class="q-head">
+        <span><span class="q-tag">${tagTxt(q.action)}</span> <b>${esc(q.khu)}-${esc(q.o)}-${esc(q.stt)}</b></span>
+        <button class="q-cancel" data-cancel-q="${esc(q.id)}">↩ Hủy</button>
+      </div>
+      <div><b>${esc(title)}</b></div>
+      ${q.note ? `<div class="muted">Ghi chú: ${esc(q.note)}</div>` : ''}
+      <div class="muted">${esc(d)}${q.by ? ' · ' + esc(q.by) : ''}</div>
+    </div>`;
+  }).join('');
+}
+
+async function cancelQueueItem(id) {
+  const q = ADM_QUEUE.find(x => x.id === id);
+  if (!q || !confirm('Hủy yêu cầu này khỏi hàng đợi?')) return;
+  try {
+    const api = `https://api.github.com/repos/${encodeURIComponent(ADM.user)}/${encodeURIComponent(ADM.repo)}/contents/${q._path}`;
+    const res = await fetch(api, {
+      method: 'DELETE',
+      headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders(ADM.token)),
+      body: JSON.stringify({ message: 'Huy yeu cau ' + id, sha: q._sha, branch: ADM.branch || 'main' })
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    toast('Đã hủy yêu cầu');
+    loadAdminQueue(false);
+  } catch (err) {
+    toast('⚠️ Không hủy được: ' + err.message);
+  }
+}
