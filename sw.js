@@ -1,4 +1,4 @@
-const VER = 'solinhvi-v4';
+const VER = 'solinhvi-v5';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'config.js', 'parser.js', 'parser-worker.js',
   'lib/xlsx.full.min.js', 'manifest.webmanifest',
@@ -16,7 +16,7 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   const url = new URL(req.url);
-  if (/\.xlsx?$/i.test(url.pathname)) {
+  if (/\.xlsx?$/i.test(url.pathname) || /admin-vault\.json$/i.test(url.pathname)) {
     // Dữ liệu: ưu tiên mạng, mất mạng thì dùng bản đã lưu
     e.respondWith(fetch(req).then(res => {
       if (res.ok) { const cp = res.clone(); caches.open('solinhvi-data').then(c => c.put(url.pathname, cp)); }
