@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#8b1a1a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Sổ Linh Vị">
+<title>Sổ Linh Vị - Tra Cứu & Sơ Đồ Linh Đường</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hero">
+  <h1 id="appTitle">SỔ LINH VỊ</h1>
+  <p id="appSub">Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến</p>
+</header>
+<nav class="tabs">
+  <button class="tab active" data-tab="tra-cuu">Tra cứu &amp; Sơ đồ</button>
+  <button class="tab" data-tab="thong-bao">Thông báo</button>
+</nav>
+
+<main>
+  <section id="tab-tra-cuu" class="tab-page active">
+    <div class="card">
+      <form id="searchForm" autocomplete="off">
+        <label for="q">Họ Tên</label>
+        <input id="q" type="search" placeholder="Nhập tên, pháp danh, mã vị trí hoặc SĐT..." enterkeyhint="search">
+        <small>Không cần dấu, tìm từ 1 chữ. Mã vị trí: <b>A-12</b> hoặc <b>A-12-3</b>.</small>
+        <label for="f">Lọc thêm</label>
+        <input id="f" type="search" placeholder="Năm mất, khu, tuổi hoặc SĐT (tùy chọn)..." enterkeyhint="search">
+        <small>Bỏ trống nếu không cần lọc. Ví dụ: <i>canh ty</i>, <i>khu b</i>.</small>
+        <button type="submit" class="btn-primary">Tra cứu thông tin</button>
+      </form>
+    </div>
+    <div id="status" class="status"></div>
+    <div id="results"></div>
+
+    <div class="card temple-card">
+      <div class="card-head">🏯 <span id="templeTitle">LINH ĐƯỜNG</span> (<span id="khuCount">0</span> Khu)</div>
+      <p class="hint">Nhấn vào từng khu để mở sơ đồ các ô và xem chi tiết từng linh vị</p>
+      <div id="temple"><div class="loading-box">Đang tải dữ liệu…</div></div>
+    </div>
+  </section>
+
+  <section id="tab-thong-bao" class="tab-page">
+    <div class="card">
+      <div class="card-title">📢 Thông báo</div>
+      <div id="notices"></div>
+    </div>
+    <div class="card">
+      <div class="card-title">📊 Dữ liệu linh vị</div>
+      <div id="dataInfo">Đang tải…</div>
+      <div class="btn-row">
+        <button id="btnReload" class="btn-outline">🔄 Kiểm tra cập nhật</button>
+        <label class="btn-outline file-btn">📂 Nạp file Excel từ máy
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.xlsm" hidden>
+        </label>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📱 Cài ứng dụng lên điện thoại</div>
+      <div id="installBox">
+        <button id="btnInstall" class="btn-primary" hidden>Cài đặt ứng dụng</button>
+        <p class="muted"><b>Android (Chrome):</b> bấm nút ⋮ → <i>Thêm vào màn hình chính / Cài đặt ứng dụng</i>.<br>
+        <b>iPhone (Safari):</b> bấm nút Chia sẻ ⬆ → <i>Thêm vào MH chính</i>.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- Sơ đồ 1 khu -->
+<div id="khuView" class="overlay" hidden>
+  <div class="ov-head">
+    <button class="icon-btn" data-close aria-label="Quay lại">←</button>
+    <div class="ov-title"><h2 id="khuTitle"></h2><p id="khuSub"></p></div>
+  </div>
+  <div class="ov-tools">
+    <input id="goO" type="number" inputmode="numeric" placeholder="Đến ô số...">
+    <button id="btnGoO" class="btn-small">Đi</button>
+  </div>
+  <div class="legend">
+    <span><i class="lg empty"></i>Còn trống</span>
+    <span><i class="lg part"></i>Đã có một phần</span>
+    <span><i class="lg full"></i>Đã đầy</span>
+  </div>
+  <div class="ov-body"><div id="oGrid" class="o-grid"></div></div>
+</div>
+
+<!-- Chi tiết 1 ô -->
+<div id="oSheet" class="sheet" hidden>
+  <div class="sheet-panel">
+    <div class="sheet-head">
+      <div><h3 id="oTitle"></h3><p id="oSub"></p></div>
+      <button class="icon-btn dark" data-close aria-label="Đóng">✕</button>
+    </div>
+    <div id="tablets" class="tablets"></div>
+  </div>
+</div>
+
+<!-- Chi tiết 1 linh vị -->
+<div id="detail" class="modal" hidden>
+  <div class="modal-box">
+    <div id="detailBody"></div>
+    <div class="btn-row">
+      <button id="btnDetailMap" class="btn-primary">📍 Xem trên sơ đồ</button>
+      <button id="btnShare" class="btn-outline">Chia sẻ</button>
+      <button class="btn-outline" data-close>Đóng</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
