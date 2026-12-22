@@ -1,0 +1,456 @@
+'use strict';
+const C = Object.assign({
+  TIEU_DE: 'SỔ LINH VỊ', PHU_DE: 'Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến', TEN_LINH_DUONG: 'LINH ĐƯỜNG',
+  DATA_URL: 'data/LINH_VI.xlsx', AN_BOT_SDT: true, HIEN_LIEN_LAC: true, SO_KET_QUA: 50, THONG_BAO: []
+}, window.APP_CONFIG || {});
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const norm = s => String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
+const fmt = n => Number(n).toLocaleString('vi-VN');
+const S = { entry: null, khus: [], khuMap: {}, named: [], curKhu: null, curO: null, detailRec: null, results: [], shown: 0, tokens: [] };
+
+/* ---------------- IndexedDB cache ---------------- */
+function idb() {
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('so-linh-vi', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('kv');
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+async function idbGet(k) {
+  try { const db = await idb(); return await new Promise(res => { const q = db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(null); }); }
+  catch (e) { return null; }
+}
+async function idbSet(k, v) {
+  try { const db = await idb(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) { }
+}
+
+/* ---------------- Đọc Excel ---------------- */
+let xlsxLoaded = null;
+function loadScript(src) { return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+async function parseExcel(buf) {
+  try {
+    return await new Promise((resolve, reject) => {
+      const w = new Worker('parser-worker.js');
+      w.onmessage = e => { w.terminate(); e.data.ok ? resolve(e.data.result) : reject(new Error(e.data.error)); };
+      w.onerror = e => { w.terminate(); reject(new Error(e.message || 'worker')); };
+      w.postMessage(buf.slice(0));
+    });
+  } catch (e) {
+    console.warn('Worker lỗi, đọc trên luồng chính', e);
+    xlsxLoaded = xlsxLoaded || Promise.all([loadScript('lib/xlsx.full.min.js'), loadScript('parser.js')]);
+    await xlsxLoaded;
+    return lvParseWorkbook(buf);
+  }
+}
+async function digest(buf, fallback) {
+  try { const h = await crypto.subtle.digest('SHA-256', buf); return Array.from(new Uint8Array(h)).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  catch (e) { return fallback + ':' + buf.byteLength; }
+}
+
+async function loadData(force) {
+  const cached = await idbGet('data');
+  if (cached && !S.entry) useData(cached);
+  if (!cached) setStatus('Đang tải dữ liệu từ file Excel…');
+  try {
+    const url = C.DATA_URL + (force ? (C.DATA_URL.includes('?') ? '&' : '?') + 't=' + Date.now() : '');
+    const res = await fetch(url, { cache: 'no-cache' });
+    if (!res.ok) throw new Error('Không tải được file dữ liệu (HTTP ' + res.status + ')');
+    const buf = await res.arrayBuffer();
+    const key = await digest(buf, res.headers.get('etag') || res.headers.get('last-modified') || '');
+    const sameServer = cached && cached.source === 'server' && cached.serverKey === key && cached.data && cached.data.ver === PARSER_VER_APP;
+    if (sameServer) {
+      if (force) toast('Dữ liệu đã là mới nhất');
+      setStatus('');
+      return;
+    }
+    setStatus('Đang đọc file Excel (lần đầu có thể mất vài giây)…');
+    const data = await parseExcel(buf);
+    const entry = { serverKey: key, source: 'server', fileDate: res.headers.get('last-modified') || '', loadedAt: Date.now(), size: buf.byteLength, data };
+    await idbSet('data', entry);
+    useData(entry);
+    setStatus('');
+    if (cached) toast('Đã cập nhật dữ liệu mới từ file Excel');
+  } catch (e) {
+    console.error(e);
+    if (S.entry) { setStatus(''); if (force) toast('Không kết nối được, đang dùng dữ liệu đã lưu'); }
+    else setStatus('⚠️ ' + e.message + '. Hãy kiểm tra kết nối mạng hoặc nạp file Excel ở tab Thông báo.', true);
+  }
+}
+const PARSER_VER_APP = 3;
+
+async function loadLocalFile(file) {
+  try {
+    toast('Đang đọc file ' + file.name + '…');
+    const buf = await file.arrayBuffer();
+    const data = await parseExcel(buf);
+    if (!data.recs.length) throw new Error('Không tìm thấy sheet "SỔ HƯƠNG LINH" nào trong file');
+    const old = await idbGet('data');
+    const entry = { serverKey: old ? old.serverKey : '', source: 'local', fileName: file.name, fileDate: new Date(file.lastModified).toUTCString(), loadedAt: Date.now(), size: buf.byteLength, data };
+    await idbSet('data', entry);
+    useData(entry);
+    toast('Đã nạp ' + fmt(S.named.length) + ' linh vị từ file ' + file.name);
+  } catch (e) { toast('Lỗi đọc file: ' + e.message); }
+}
+
+/* ---------------- Dựng dữ liệu ---------------- */
+function useData(entry) {
+  S.entry = entry;
+  const { khus, recs } = entry.data;
+  S.khus = khus.map(k => ({ id: k.id, sheet: k.sheet, os: new Map(), total: 0, filled: 0, maxO: 0 }));
+  S.khuMap = {}; S.khus.forEach(k => S.khuMap[k.id] = k);
+  S.named = [];
+  for (const a of recs) {
+    const r = { k: a[0], o: a[1], s: a[2], t: a[3], tu: a[4], n: a[5], p: a[6], sc: a[7], h: a[8], l: a[9], row: a[10] };
+    const k = S.khuMap[r.k]; if (!k) continue;
+    if (!k.os.has(r.o)) k.os.set(r.o, []);
+    k.os.get(r.o).push(r);
+    k.total++; if (r.o > k.maxO) k.maxO = r.o;
+    if (r.t) {
+      k.filled++;
+      r.nt = norm(r.t); r.np = norm(r.p);
+      r.wT = r.nt.split(' '); r.wP = r.np ? r.np.split(' ') : [];
+      r.ld = r.l.replace(/\D/g, '');
+      r.nx = norm([r.n, r.tu, r.sc, r.h, r.l, r.p, 'khu ' + r.k, 'o ' + r.o].join(' | '));
+      S.named.push(r);
+    }
+  }
+  S.khus.forEach(k => k.os.forEach(arr => arr.sort((a, b) => a.s - b.s)));
+  S.hasContact = C.HIEN_LIEN_LAC && S.named.some(r => r.l);
+  $('#q').placeholder = S.hasContact ? 'Nhập tên, pháp danh, mã vị trí hoặc SĐT...' : 'Nhập tên, pháp danh hoặc mã vị trí...';
+  $('#f').placeholder = S.hasContact ? 'Năm mất, khu, tuổi hoặc SĐT (tùy chọn)...' : 'Năm mất, khu hoặc tuổi (tùy chọn)...';
+  renderTemple(); renderInfo();
+  handleHash();
+}
+
+/* ---------------- Tìm kiếm ---------------- */
+function wordIncludes(hay, f) {
+  let i = hay.indexOf(f);
+  while (i >= 0) {
+    const b = i === 0 || !/[a-z0-9]/.test(hay[i - 1]);
+    const e = i + f.length >= hay.length || !/[a-z0-9]/.test(hay[i + f.length]) || /\d$/.test(f) === false;
+    if (b && e) return true;
+    i = hay.indexOf(f, i + 1);
+  }
+  return false;
+}
+function parsePos(q) {
+  const m = q.match(/^(?:khu\s*)?([a-z])\s*[-.\/:, ]?\s*(?:o\s*)?(\d{1,4})(?:\s*[-.\/:, ]\s*(?:vt\s*|vi tri\s*)?(\d{1,3}))?$/);
+  if (!m) return null;
+  const k = m[1].toUpperCase();
+  if (!S.khuMap[k]) return null;
+  return { k, o: +m[2], s: m[3] ? +m[3] : null };
+}
+
+function doSearch() {
+  const qRaw = $('#q').value.trim(), fRaw = $('#f').value.trim();
+  const box = $('#results');
+  if (!S.entry) { setStatus('Dữ liệu chưa tải xong, vui lòng đợi…', true); return; }
+  if (!qRaw && !fRaw) { box.innerHTML = ''; setStatus(S.hasContact ? 'Vui lòng nhập họ tên, pháp danh, mã vị trí hoặc số điện thoại.' : 'Vui lòng nhập họ tên, pháp danh hoặc mã vị trí.', true); return; }
+  setStatus('');
+  const q = norm(qRaw).replace(/\s+/g, ' ').trim();
+  const pos = parsePos(q);
+  if (pos && !fRaw) {
+    const k = S.khuMap[pos.k], arr = k.os.get(pos.o);
+    if (!arr) { renderResults([], qRaw); setStatus('Không có ô số ' + pos.o + ' trong Khu ' + pos.k + '.', true); return; }
+    S.tokens = [];
+    renderResults(arr.filter(r => r.t && (!pos.s || r.s === pos.s)), qRaw);
+    openKhu(pos.k, { o: pos.o, s: pos.s });
+    return;
+  }
+  const tokens = q ? q.split(' ') : [];
+  const txt = tokens.filter(t => !/^\d+$/.test(t)), nums = tokens.filter(t => /^\d+$/.test(t));
+  const filters = norm(fRaw).split(/[,;]+/).map(s => s.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  const phrase = txt.join(' ');
+  const out = [];
+  for (const r of S.named) {
+    let score = 0, ok = true;
+    for (const t of txt) {
+      if (r.wT.includes(t)) score += 3;
+      else if (r.wT.some(w => w.startsWith(t))) score += 2;
+      else if (r.wP.includes(t)) score += 1.5;
+      else if (r.wP.some(w => w.startsWith(t))) score += 1;
+      else if (t.length >= 3 && r.nt.includes(t)) score += .5;
+      else { ok = false; break; }
+    }
+    if (!ok) continue;
+    if (txt.length) {
+      if (r.nt === phrase) score += 20;
+      else if (txt.length > 1 && r.nt.includes(phrase)) score += 6;
+      if (r.wT[r.wT.length - 1] === txt[txt.length - 1]) score += 2;
+    }
+    for (const n of nums) {
+      if (n.length >= 4 ? r.ld.includes(n) : (r.tu === n || String(r.o) === n || r.nx.includes(n))) score += 1;
+      else { ok = false; break; }
+    }
+    if (!ok) continue;
+    for (const f of filters) {
+      const d = f.replace(/[\s.]/g, '');
+      if (/^\d{4,}$/.test(d) && r.ld.includes(d)) continue;
+      if (!wordIncludes(r.nx, f)) { ok = false; break; }
+    }
+    if (ok) out.push({ r, score });
+  }
+  out.sort((a, b) => b.score - a.score || (a.r.k < b.r.k ? -1 : a.r.k > b.r.k ? 1 : 0) || a.r.o - b.r.o || a.r.s - b.r.s);
+  S.tokens = txt;
+  renderResults(out.map(x => x.r), qRaw || fRaw);
+  markTempleHits(out.map(x => x.r));
+}
+
+function hl(text, ntext) {
+  if (!S.tokens.length || !text) return esc(text);
+  if (ntext.length !== text.length) return esc(text);
+  const mark = new Array(text.length).fill(false);
+  for (const t of S.tokens) {
+    let i = ntext.indexOf(t);
+    while (i >= 0) {
+      if (i === 0 || ntext[i - 1] === ' ') for (let j = i; j < i + t.length; j++) mark[j] = true;
+      i = ntext.indexOf(t, i + 1);
+    }
+  }
+  let h = '', open = false;
+  for (let i = 0; i < text.length; i++) {
+    if (mark[i] && !open) { h += '<mark>'; open = true; }
+    if (!mark[i] && open) { h += '</mark>'; open = false; }
+    h += esc(text[i]);
+  }
+  return h + (open ? '</mark>' : '');
+}
+function maskPhone(s) {
+  if (!C.AN_BOT_SDT) return s;
+  return s.replace(/\d[\d .]{7,14}\d/g, m => { const d = m.replace(/\D/g, ''); if (d.length < 9 || d.length > 11) return m; return d.slice(0, 4) + '*'.repeat(d.length - 7) + d.slice(-3); });
+}
+function contactHtml(l) {
+  if (!l || !C.HIEN_LIEN_LAC) return '';
+  if (C.AN_BOT_SDT) return esc(maskPhone(l));
+  return esc(l).replace(/(0\d[\d .]{7,12}\d)/g, m => `<a href="tel:${m.replace(/\D/g, '')}">${m}</a>`);
+}
+const show = v => v && !/^k$/i.test(v) ? v : '';
+const posText = r => `Khu ${r.k} · Ô ${r.o} · Vị trí ${r.s}`;
+const posCode = r => `${r.k}-${r.o}-${r.s}`;
+
+function renderResults(list, q) {
+  S.results = list; S.shown = 0;
+  const box = $('#results');
+  if (!list.length) { box.innerHTML = `<div class="card"><b>Không tìm thấy kết quả cho “${esc(q)}”.</b><p class="muted">Thử nhập ít chữ hơn, ví dụ chỉ tên hoặc họ + tên, không cần dấu.</p></div>`; return; }
+  box.innerHTML = `<div class="res-head">Tìm thấy ${fmt(list.length)} kết quả</div><div id="resList"></div>`;
+  moreResults();
+}
+function moreResults() {
+  const list = S.results, el = $('#resList');
+  const old = $('#btnMore'); if (old) old.remove();
+  const end = Math.min(list.length, S.shown + C.SO_KET_QUA);
+  let h = '';
+  for (let i = S.shown; i < end; i++) {
+    const r = list[i];
+    h += `<div class="res">
+      <div class="res-name">${hl(r.t, r.nt)}</div>
+      ${r.p ? `<div class="res-pd">Pháp danh: ${hl(r.p, r.np)}</div>` : ''}
+      <dl class="res-grid">
+        <dt>Vị trí</dt><dd><span class="pos-badge">${esc(posText(r))}</span></dd>
+        ${show(r.tu) ? `<dt>Tuổi</dt><dd>${esc(r.tu)}</dd>` : ''}
+        ${show(r.n) ? `<dt>Ngày mất</dt><dd>${esc(r.n)}</dd>` : ''}
+        ${show(r.sc) ? `<dt>Số cũ</dt><dd>${esc(r.sc)}</dd>` : ''}
+        ${C.HIEN_LIEN_LAC && r.l ? `<dt>Liên lạc</dt><dd>${contactHtml(r.l)}</dd>` : ''}
+      </dl>
+      <button class="btn-outline" data-goto="${posCode(r)}">📍 Xem trên sơ đồ linh đường</button>
+    </div>`;
+  }
+  el.insertAdjacentHTML('beforeend', h);
+  S.shown = end;
+  if (end < list.length) el.insertAdjacentHTML('afterend', `<button id="btnMore" class="btn-outline more">Xem thêm ${fmt(Math.min(C.SO_KET_QUA, list.length - end))} kết quả</button>`);
+}
+function findRec(code) {
+  const [k, o, s] = code.split('-'); const arr = S.khuMap[k] && S.khuMap[k].os.get(+o);
+  return arr ? arr.find(r => r.s === +s) : null;
+}
+
+/* ---------------- Mô hình linh đường ---------------- */
+function renderTemple() {
+  $('#khuCount').textContent = S.khus.length;
+  $('#temple').innerHTML = `<div class="tp">
+    <div class="tp-finial"></div>
+    <div class="tp-roof"></div>
+    <div class="tp-sign">${esc(C.TEN_LINH_DUONG)}</div>
+    <div class="tp-roof tp-roof2"></div>
+    <div class="tp-hall">
+      <div class="tp-altar"><div class="tp-altar-inner"><span>☸</span><b>Bàn Thờ Chư Hương Linh</b></div></div>
+      <div class="tp-gians">${S.khus.map(k => {
+        const pct = k.total ? Math.round(k.filled / k.total * 100) : 0;
+        const lv = pct >= 85 ? 'hi' : pct >= 40 ? 'mid' : 'lo';
+        const n10 = Math.round(pct / 10);
+        let mini = '';
+        for (let i = 0; i < 10; i++) mini += `<i class="${i < n10 ? 'on' : ''}"></i>`;
+        return `<button class="gian" data-khu="${k.id}">
+          <span class="gian-roof"></span>
+          <span class="gian-body"><b>KHU ${esc(k.id)}</b>
+            <span class="gauge ${lv}" style="--p:${pct}"><span class="gauge-in"><strong>${pct}%</strong><em>đã đầy</em></span></span>
+            <span class="mini-shelf" title="${pct}% đầy">${mini}</span>
+            <small>${fmt(k.filled)} / ${fmt(k.total)} linh vị<br>${fmt(k.os.size)} ô</small></span></button>`;
+      }).join('')}</div>
+    </div>
+    <div class="tp-steps"></div><div class="tp-steps2"></div></div>`;
+}
+function markTempleHits(list) {
+  const ks = new Set(list.map(r => r.k));
+  document.querySelectorAll('.gian').forEach(g => g.classList.toggle('has-hit', ks.has(g.dataset.khu)));
+}
+
+function openKhu(id, opt = {}) {
+  const k = S.khuMap[id]; if (!k) return;
+  const already = S.curKhu === id && !$('#khuView').hidden;
+  S.curKhu = id;
+  if (!already) {
+    $('#khuTitle').textContent = `KHU ${k.id} – Sổ Hương Linh ${k.id}`;
+    $('#khuSub').textContent = `${fmt(k.filled)} linh vị / ${fmt(k.total)} vị trí · ${fmt(k.os.size)} ô`;
+    let h = '';
+    for (let o = 1; o <= k.maxO; o++) {
+      const arr = k.os.get(o);
+      if (!arr) { h += `<button class="oc none" disabled>${o}</button>`; continue; }
+      const f = arr.filter(r => r.t).length, cap = arr.length;
+      const cls = f === 0 ? 'empty' : f >= cap ? 'full' : 'part';
+      h += `<button class="oc ${cls}" data-o="${o}" style="--p:${Math.round(f / cap * 100)}%">${o}<small>${f}/${cap}</small></button>`;
+    }
+    $('#oGrid').innerHTML = h;
+    $('#goO').value = '';
+    showLayer('khuView', closeKhu);
+    $('.ov-body').scrollTop = 0;
+  }
+  document.querySelectorAll('.oc.target').forEach(e => e.classList.remove('target'));
+  if (opt.o) {
+    const cell = $(`.oc[data-o="${opt.o}"]`);
+    if (cell) {
+      cell.classList.add('target');
+      cell.scrollIntoView({ block: 'center' });
+      setTimeout(() => openO(opt.o, opt.s), already ? 0 : 450);
+    } else toast(`Không có ô ${opt.o} trong khu ${id}`);
+  }
+}
+function closeKhu() { $('#khuView').hidden = true; S.curKhu = null; }
+
+function openO(o, target) {
+  const k = S.khuMap[S.curKhu]; const arr = k && k.os.get(o); if (!arr) return;
+  S.curO = o;
+  document.querySelectorAll('.oc.sel').forEach(e => e.classList.remove('sel'));
+  const cell = $(`.oc[data-o="${o}"]`); if (cell) cell.classList.add('sel');
+  const f = arr.filter(r => r.t).length;
+  $('#oTitle').textContent = `Khu ${k.id} · Ô số ${o}`;
+  $('#oSub').textContent = `${f}/${arr.length} linh vị · còn trống ${arr.length - f} vị trí`;
+  $('#tablets').innerHTML = arr.map(r => r.t
+    ? `<button class="tablet${r.s === target ? ' target' : ''}" data-rec="${posCode(r)}"><span class="tb-top">${r.s}</span><span class="tb-body"><b>${esc(r.t)}</b>${r.p ? `<i>${esc(r.p)}</i>` : ''}</span><span class="tb-base"></span></button>`
+    : `<button class="tablet empty" data-empty="${r.s}"><span class="tb-top">${r.s}</span><span class="tb-body"><b>Trống</b></span><span class="tb-base"></span></button>`).join('');
+  if ($('#oSheet').hidden) showLayer('oSheet', () => { $('#oSheet').hidden = true; S.curO = null; });
+  const t = $('.tablet.target'); if (t) setTimeout(() => t.scrollIntoView({ block: 'center' }), 50);
+  else $('#tablets').scrollTop = 0;
+}
+
+function openDetail(r, fromMap) {
+  S.detailRec = r;
+  const rows = [
+    ['Họ và tên', esc(r.t)], ['Pháp danh', esc(r.p)], ['Tuổi', esc(show(r.tu))], ['Ngày mất (âm lịch)', esc(r.n)],
+    ['Vị trí', `<span class="pos-badge">${esc(posText(r))}</span>`], ['Số cũ', esc(show(r.sc))], ['Hình', esc(show(r.h))],
+    ['Liên lạc', contactHtml(r.l)], ['Dòng trong Excel', esc(`Sổ Hương Linh ${r.k} – dòng ${r.row}`)]
+  ].filter(x => x[1]);
+  $('#detailBody').innerHTML = `<div class="d-name">${esc(r.t)}</div><table class="d-table">${rows.map(x => `<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join('')}</table>`;
+  $('#btnDetailMap').hidden = !!fromMap;
+  showLayer('detail', () => { $('#detail').hidden = true; });
+}
+
+/* ---------------- Lớp (overlay) + nút Back ---------------- */
+const layers = [];
+function showLayer(id, closeFn) {
+  $('#' + id).hidden = false;
+  layers.push({ id, closeFn });
+  history.pushState({ layer: id, n: layers.length }, '');
+}
+window.addEventListener('popstate', e => {
+  const target = (e.state && typeof e.state.n === 'number') ? e.state.n : 0;
+  while (layers.length > target) {
+    const l = layers.pop();
+    if (l) l.closeFn();
+  }
+});
+function closeTop() { if (layers.length) history.back(); }
+function closeAll() { return new Promise(res => { if (!layers.length) return res(); const n = layers.length; window.addEventListener('popstate', function h() { if (!layers.length) { window.removeEventListener('popstate', h); res(); } }); history.go(-n); }); }
+
+/* ---------------- Thông báo / thông tin ---------------- */
+function renderInfo() {
+  $('#notices').innerHTML = (C.THONG_BAO || []).map(n => `<div class="notice"><b>${esc(n.tieuDe)}</b> ${n.ngay ? `<span class="nd">· ${esc(n.ngay)}</span>` : ''}<div>${esc(n.noiDung)}</div></div>`).join('') || '<p class="muted">Chưa có thông báo.</p>';
+  const e = S.entry; if (!e) return;
+  const d = e.fileDate ? new Date(e.fileDate) : new Date(e.loadedAt);
+  const tot = S.khus.reduce((a, k) => a + k.total, 0);
+  $('#dataInfo').innerHTML = `<p class="muted">Nguồn: <b>${e.source === 'local' ? 'File nạp từ máy (' + esc(e.fileName) + ')' : 'File Excel chốt trên máy chủ'}</b><br>
+    File cập nhật: <b>${isNaN(d) ? '-' : d.toLocaleString('vi-VN')}</b> · Đọc lúc: ${new Date(e.loadedAt).toLocaleString('vi-VN')}<br>
+    Tổng cộng: <b>${fmt(S.named.length)}</b> linh vị / ${fmt(tot)} vị trí</p>
+    <table class="info-table"><tr><th>Khu</th><th>Linh vị</th><th>Vị trí</th><th>Số ô</th></tr>
+    ${S.khus.map(k => `<tr><td>Khu ${k.id}</td><td>${fmt(k.filled)}</td><td>${fmt(k.total)}</td><td>${fmt(k.os.size)}</td></tr>`).join('')}</table>`;
+}
+
+/* ---------------- Tiện ích ---------------- */
+function setStatus(msg, err) { const s = $('#status'); s.textContent = msg || ''; s.classList.toggle('err', !!err); }
+let toastT;
+function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
+function handleHash() {
+  const m = decodeURIComponent(location.hash).match(/#vi=([A-Za-z])-(\d+)(?:-(\d+))?/);
+  if (m && S.khuMap[m[1].toUpperCase()] && $('#khuView').hidden) {
+    history.replaceState(null, '', location.pathname + location.search);
+    openKhu(m[1].toUpperCase(), { o: +m[2], s: m[3] ? +m[3] : null });
+  }
+}
+
+/* ---------------- Sự kiện ---------------- */
+document.addEventListener('DOMContentLoaded', () => {
+  $('#appTitle').textContent = C.TIEU_DE; $('#appSub').textContent = C.PHU_DE;
+  $('#templeTitle').textContent = C.TEN_LINH_DUONG; document.title = C.TIEU_DE + ' - Tra Cứu & Sơ Đồ Linh Đường';
+  renderInfo();
+
+  document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'tab-' + b.dataset.tab));
+  }));
+  $('#searchForm').addEventListener('submit', e => { e.preventDefault(); document.activeElement.blur(); doSearch(); });
+
+  document.addEventListener('click', async e => {
+    const t = e.target.closest('button,[data-close]'); if (!t) return;
+    if (t.matches('[data-close]')) { closeTop(); return; }
+    if (t.id === 'btnMore') { moreResults(); return; }
+    if (t.dataset.goto) { const [k, o, s] = t.dataset.goto.split('-'); openKhu(k, { o: +o, s: +s }); return; }
+    if (t.dataset.khu) { openKhu(t.dataset.khu); return; }
+    if (t.dataset.o) { openO(+t.dataset.o); return; }
+    if (t.dataset.rec) { const r = findRec(t.dataset.rec); if (r) openDetail(r, true); return; }
+    if (t.dataset.empty) { toast('Vị trí ' + t.dataset.empty + ' còn trống'); return; }
+  });
+  $('#oSheet').addEventListener('click', e => { if (e.target.id === 'oSheet') closeTop(); });
+  $('#detail').addEventListener('click', e => { if (e.target.id === 'detail') closeTop(); });
+  $('#btnDetailMap').addEventListener('click', async () => { const r = S.detailRec; await closeAll(); openKhu(r.k, { o: r.o, s: r.s }); });
+  $('#btnShare').addEventListener('click', async () => {
+    const r = S.detailRec; const url = location.origin + location.pathname + '#vi=' + posCode(r);
+    const text = `${r.t}${r.p ? ' (PD: ' + r.p + ')' : ''} – ${posText(r)}`;
+    try { if (navigator.share) await navigator.share({ title: C.TIEU_DE, text, url }); else { await navigator.clipboard.writeText(text + '\n' + url); toast('Đã chép thông tin'); } } catch (e) { }
+  });
+  const goO = () => { const o = +$('#goO').value; if (o) openKhu(S.curKhu, { o }); };
+  $('#btnGoO').addEventListener('click', goO);
+  $('#goO').addEventListener('keydown', e => { if (e.key === 'Enter') goO(); });
+  $('#btnReload').addEventListener('click', () => { toast('Đang kiểm tra cập nhật…'); loadData(true); });
+  $('#fileInput').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadLocalFile(f); e.target.value = ''; });
+  window.addEventListener('hashchange', handleHash);
+
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  if (isStandalone) {
+    $('#installBox').innerHTML = '<p class="muted"><b>✅ Ứng dụng đã được cài đặt trên thiết bị này.</b> Bạn có thể tra cứu nhanh kể cả khi mất mạng.</p>';
+  } else {
+    let deferred;
+    window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; $('#btnInstall').hidden = false; });
+    $('#btnInstall').addEventListener('click', async () => { if (!deferred) return; deferred.prompt(); await deferred.userChoice; deferred = null; $('#btnInstall').hidden = true; });
+    window.addEventListener('appinstalled', () => {
+      deferred = null;
+      $('#installBox').innerHTML = '<p class="muted"><b>✅ Đã cài đặt ứng dụng thành công!</b> Mở biểu tượng <i>Sổ Linh Vị</i> ngoài màn hình chính để dùng như app.</p>';
+    });
+  }
+
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  loadData(false);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry && Date.now() - (S.lastCheck || 0) > 5 * 60e3) { S.lastCheck = Date.now(); loadData(false); } });
+  S.lastCheck = Date.now();
+});
