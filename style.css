@@ -168,3 +168,30 @@ mark{background:#ffe08a;color:inherit;border-radius:3px;padding:0 1px}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(120px);background:#2b2320;color:#fff;
   padding:11px 18px;border-radius:24px;font-size:14.5px;z-index:60;transition:transform .25s;max-width:90vw;text-align:center}
 .toast.show{transform:translateX(-50%) translateY(0)}
+
+/* Install Banner */
+.inst-bar{max-width:820px;margin:10px auto 0;padding:10px 12px;background:#fff8e1;border:1px solid var(--gold);border-radius:12px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;width:calc(100% - 24px);box-shadow:0 2px 6px rgba(139,26,26,.08)}
+.inst-bar[hidden]{display:none}
+.inst-txt{font-size:13.5px;line-height:1.4;color:#4a2610}
+.inst-act{display:flex;align-items:center;gap:6px;flex:none}
+.btn-inst{border:0;background:var(--red);color:#fff;font-weight:700;font-size:13.5px;padding:8px 13px;border-radius:8px;white-space:nowrap}
+.btn-inst-x{border:0;background:rgba(0,0,0,.08);color:#555;width:30px;height:30px;border-radius:50%;font-size:14px}
+
+/* Admin & Queue */
+.admin-pill{margin-top:10px;border:1px solid rgba(255,220,120,.7);background:rgba(0,0,0,.22);color:#ffe7a0;
+  border-radius:999px;padding:5px 14px;font-size:13px;font-weight:700}
+.btn-outline.danger{border-color:#b00020;color:#b00020}
+.m-form label{display:block;font-weight:700;font-size:14px;margin:10px 0 4px;color:var(--text)}
+.m-form input{width:100%;padding:10px 12px;border:1px solid #cfc8c2;border-radius:8px;font-size:15px;background:#fff;outline:none}
+.m-form input:focus{border-color:var(--red);box-shadow:0 0 0 3px rgba(139,26,26,.12)}
+.m-form small{display:block;margin-top:8px}
+body.is-admin .tablet.empty .tb-body b::after{content:' +';color:var(--red);font-weight:800}
+.queue-list{margin-top:12px;display:flex;flex-direction:column;gap:8px}
+.q-item{border:1px solid var(--line);border-left:4px solid var(--gold);border-radius:10px;padding:10px 12px;background:#fffaf0;font-size:14px}
+.q-item.del{border-left-color:#b00020}
+.q-item.add{border-left-color:#2e9d5b}
+.q-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.q-tag{display:inline-block;padding:2px 7px;border-radius:6px;font-size:12px;font-weight:700;color:#fff;background:var(--gold)}
+.q-item.add .q-tag{background:#2e9d5b}.q-item.del .q-tag{background:#b00020}
+.q-cancel{border:1px solid #b00020;background:#fff;color:#b00020;border-radius:6px;padding:3px 9px;font-size:12.5px;font-weight:600}
