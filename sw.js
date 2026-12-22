@@ -1,4 +1,4 @@
-const VER = 'solinhvi-v2';
+const VER = 'solinhvi-v4';
 const SHELL = [
   './', 'index.html', 'style.css', 'app.js', 'config.js', 'parser.js', 'parser-worker.js',
   'lib/xlsx.full.min.js', 'manifest.webmanifest',
