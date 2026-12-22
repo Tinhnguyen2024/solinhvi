@@ -61,6 +61,14 @@
       <div id="notices"></div>
     </div>
     <div class="card">
+      <div class="card-title">📱 Cài ứng dụng lên điện thoại</div>
+      <div id="installBox">
+        <button id="btnInstall" class="btn-primary" hidden>Cài đặt ứng dụng</button>
+        <p class="muted"><b>Android (Chrome):</b> bấm nút ⋮ → <i>Thêm vào màn hình chính / Cài đặt ứng dụng</i>.<br>
+        <b>iPhone (Safari):</b> bấm nút Chia sẻ ⬆ → <i>Thêm vào MH chính</i>.</p>
+      </div>
+    </div>
+    <div id="dataCard" class="card" hidden>
       <div class="card-title">📊 Dữ liệu linh vị</div>
       <div id="dataInfo">Đang tải…</div>
       <div class="btn-row">
@@ -70,21 +78,9 @@
         </label>
       </div>
     </div>
-    <div class="card">
-      <div class="card-title">📱 Cài ứng dụng lên điện thoại</div>
-      <div id="installBox">
-        <button id="btnInstall" class="btn-primary" hidden>Cài đặt ứng dụng</button>
-        <p class="muted"><b>Android (Chrome):</b> bấm nút ⋮ → <i>Thêm vào màn hình chính / Cài đặt ứng dụng</i>.<br>
-        <b>iPhone (Safari):</b> bấm nút Chia sẻ ⬆ → <i>Thêm vào MH chính</i>.</p>
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-title">🔐 Quản trị (dành cho người phụ trách)</div>
-      <div id="adminGuest">
-        <p class="muted">Khách tra cứu không cần đăng nhập. Người phụ trách đăng nhập để gửi yêu cầu thêm/sửa linh vị vào hàng đợi duyệt trên máy tính.</p>
-        <button id="btnOpenAdminLogin" class="btn-outline">Đăng nhập Quản trị</button>
-      </div>
-      <div id="adminPanel" hidden>
+    <div id="adminCard" class="card" hidden>
+      <div class="card-title">🔐 Quản trị</div>
+      <div id="adminPanel">
         <p class="muted" id="adminStatus"></p>
         <div class="btn-row">
           <button id="btnRefreshQueue" class="btn-outline">🔄 Tải lại hàng đợi</button>
@@ -149,22 +145,27 @@
   </div>
 </div>
 
-<!-- Đăng nhập Quản trị -->
+<!-- Đăng nhập Quản trị (chỉ hiện khi chạm 3 lần vào tiêu đề SỔ LINH VỊ) -->
 <div id="adminLoginModal" class="modal" hidden>
   <div class="modal-box">
     <div class="d-name">🔐 Đăng nhập Quản trị</div>
-    <p class="muted">Nhập mã truy cập GitHub (Token) 1 lần trên thiết bị này. Chỉ quản trị mới thấy nút thêm/sửa.</p>
+    <p class="muted">Nhập mật khẩu quản trị do bạn đặt để mở quyền xem thống kê &amp; thêm/sửa linh vị.</p>
     <form id="adminLoginForm" class="m-form" autocomplete="off">
-      <label for="admUser">Tên tài khoản GitHub (User)</label>
-      <input id="admUser" type="text" placeholder="Ví dụ: tinhnguyen292019" required>
-      <label for="admRepo">Tên kho lưu trữ (Repo)</label>
-      <input id="admRepo" type="text" placeholder="Ví dụ: solinhvi" required>
-      <label for="admToken">Mã truy cập GitHub (Token)</label>
-      <input id="admToken" type="password" placeholder="github_pat_..." required>
+      <label for="admPass">Mật khẩu quản trị</label>
+      <input id="admPass" type="password" placeholder="Nhập mật khẩu..." autocomplete="current-password">
       <label for="admName">Tên người phụ trách (tùy chọn)</label>
       <input id="admName" type="text" placeholder="Ví dụ: Ban Thư Ký">
+      <details id="admManualBox" class="adm-more">
+        <summary>Tùy chọn nâng cao: đăng nhập bằng Token GitHub</summary>
+        <label for="admUser">Tên tài khoản GitHub (User)</label>
+        <input id="admUser" type="text" placeholder="Ví dụ: Tinhnguyen2024">
+        <label for="admRepo">Tên kho lưu trữ (Repo)</label>
+        <input id="admRepo" type="text" placeholder="Ví dụ: solinhvi">
+        <label for="admToken">Mã truy cập GitHub (Token)</label>
+        <input id="admToken" type="password" placeholder="github_pat_...">
+      </details>
       <div class="btn-row">
-        <button type="submit" id="btnDoAdminLogin" class="btn-primary">Xác thực &amp; Đăng nhập</button>
+        <button type="submit" id="btnDoAdminLogin" class="btn-primary">Đăng nhập</button>
         <button type="button" class="btn-outline" data-close>Hủy</button>
       </div>
     </form>
