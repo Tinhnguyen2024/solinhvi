@@ -12,7 +12,7 @@ input{font:inherit}
 /* Header */
 .hero{background:linear-gradient(180deg,var(--red2),var(--red-dark));color:#fff;text-align:center;
   padding:calc(22px + env(safe-area-inset-top)) 16px 22px}
-.hero h1{margin:0;font-size:30px;font-weight:800;letter-spacing:1px}
+.hero h1{margin:0;font-size:30px;font-weight:800;letter-spacing:1px;user-select:none;-webkit-user-select:none;touch-action:manipulation;display:inline-block}
 .hero p{margin:6px 0 0;font-size:16px;opacity:.95}
 
 /* Tabs */
@@ -194,4 +194,7 @@ body.is-admin .tablet.empty .tb-body b::after{content:' +';color:var(--red);font
 .q-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
 .q-tag{display:inline-block;padding:2px 7px;border-radius:6px;font-size:12px;font-weight:700;color:#fff;background:var(--gold)}
 .q-item.add .q-tag{background:#2e9d5b}.q-item.del .q-tag{background:#b00020}
+.card[hidden]{display:none}
+.adm-more{margin-top:12px;border-top:1px dashed var(--line);padding-top:8px}
+.adm-more summary{cursor:pointer;font-size:13px;color:var(--muted)}
 .q-cancel{border:1px solid #b00020;background:#fff;color:#b00020;border-radius:6px;padding:3px 9px;font-size:12.5px;font-weight:600}
