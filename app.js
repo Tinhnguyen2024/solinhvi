@@ -118,11 +118,20 @@ async function loadLocalFile(file) {
   } catch (e) { toast('Lỗi đọc file: ' + e.message); }
 }
 
+function isThaiNhiRec(r) {
+  if (!r || !r.t) return false;
+  const ntu = norm(r.tu || '').replace(/\s+/g, ' ').trim();
+  const ageNum = /^\d+$/.test(ntu) ? parseInt(ntu, 10) : null;
+  if (ageNum === 1 || ageNum === 0 || /thang|ngay|tuan|so sinh/.test(ntu)) return true;
+  const combined = (r.nt || '') + ' ' + (r.np || '');
+  return /vo\s*danh|thai\s*nhi|hai\s*nhi|be\s*do|be\s*bo|chua\s*sinh|lac\s*thai|huy\s*do/.test(combined);
+}
+
 /* ---------------- Dựng dữ liệu ---------------- */
 function useData(entry) {
   S.entry = entry;
   const { khus, recs } = entry.data;
-  S.khus = khus.map(k => ({ id: k.id, sheet: k.sheet, os: new Map(), total: 0, filled: 0, maxO: 0 }));
+  S.khus = khus.map(k => ({ id: k.id, sheet: k.sheet, os: new Map(), thaiNhiOs: new Set(), total: 0, filled: 0, maxO: 0 }));
   S.khuMap = {}; S.khus.forEach(k => S.khuMap[k.id] = k);
   S.named = [];
   for (const a of recs) {
@@ -140,7 +149,21 @@ function useData(entry) {
       S.named.push(r);
     }
   }
-  S.khus.forEach(k => k.os.forEach(arr => arr.sort((a, b) => a.s - b.s)));
+  S.khus.forEach(k => {
+    k.os.forEach((arr, oNum) => {
+      arr.sort((a, b) => a.s - b.s);
+      let filled = 0, inf = 0;
+      for (const r of arr) {
+        if (r.t) {
+          filled++;
+          if (isThaiNhiRec(r)) inf++;
+        }
+      }
+      if (inf >= 3 && filled > 0 && (inf / filled) >= 0.7) {
+        k.thaiNhiOs.add(oNum);
+      }
+    });
+  });
   S.hasContact = C.HIEN_LIEN_LAC && S.named.some(r => r.l);
   $('#q').placeholder = S.hasContact ? 'Nhập tên, pháp danh, mã vị trí hoặc SĐT...' : 'Nhập tên, pháp danh hoặc mã vị trí...';
   $('#f').placeholder = S.hasContact ? 'Năm mất, khu, tuổi hoặc SĐT (tùy chọn)...' : 'Năm mất, khu hoặc tuổi (tùy chọn)...';
@@ -366,7 +389,8 @@ function openKhu(id, opt = {}) {
       const arr = k.os.get(o);
       if (!arr) { h += `<button class="oc none" disabled>${o}</button>`; continue; }
       const f = arr.filter(r => r.t).length, cap = arr.length;
-      const cls = f === 0 ? 'empty' : f >= cap ? 'full' : 'part';
+      const isTN = k.thaiNhiOs && k.thaiNhiOs.has(o);
+      const cls = isTN ? (f >= cap ? 'thai-nhi full' : 'thai-nhi') : (f === 0 ? 'empty' : f >= cap ? 'full' : 'part');
       h += `<button class="oc ${cls}" data-o="${o}" style="--p:${Math.round(f / cap * 100)}%">${o}<small>${f}/${cap}</small></button>`;
     }
     $('#oGrid').innerHTML = h;
@@ -393,8 +417,9 @@ function openO(o, target, khuOverride) {
   document.querySelectorAll('.oc.sel').forEach(e => e.classList.remove('sel'));
   const cell = $(`.oc[data-o="${o}"]`); if (cell) cell.classList.add('sel');
   const f = arr.filter(r => r.t).length;
-  $('#oTitle').textContent = `Khu ${k.id} · Ô số ${o}`;
-  $('#oSub').textContent = `${f}/${arr.length} linh vị · còn trống ${arr.length - f} vị trí`;
+  const isTN = k.thaiNhiOs && k.thaiNhiOs.has(o);
+  $('#oTitle').textContent = `Khu ${k.id} · Ô số ${o}${isTN ? ' 🪷' : ''}`;
+  $('#oSub').textContent = `${isTN ? 'Ô Thai Nhi · ' : ''}${f}/${arr.length} linh vị · còn trống ${arr.length - f} vị trí`;
   $('#tablets').innerHTML = arr.map(r => r.t
     ? `<button class="tablet${r.s === target ? ' target' : ''}" data-rec="${posCode(r)}"><span class="tb-top">${r.s}</span><span class="tb-body"><b>${esc(r.t)}</b>${r.p ? `<i>${esc(r.p)}</i>` : ''}</span><span class="tb-base"></span></button>`
     : `<button class="tablet empty" data-empty="${r.s}"><span class="tb-top">${r.s}</span><span class="tb-body"><b>Trống</b></span><span class="tb-base"></span></button>`).join('');

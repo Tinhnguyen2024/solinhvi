@@ -221,6 +221,13 @@ function initLinhDuong3D() {
       khu3d.setHighlights(lastSearchRecords);
       return res;
     },
+    onGetThaiNhiSummary: () => {
+      const st = api.getState();
+      return (st.khus || [])
+        .filter(k => k.thaiNhiOs && k.thaiNhiOs.size > 0)
+        .map(k => ({ khuId: k.id, os: Array.from(k.thaiNhiOs).sort((a, b) => a - b) }))
+        .sort((a, b) => b.os.length - a.os.length);
+    },
     onNavigate: intent => {
       if (intent.target === 'temple') {
         setViewMode('temple3d');

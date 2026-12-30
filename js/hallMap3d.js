@@ -88,27 +88,37 @@ function makeKhuTopTexture(THREE, khu, hiCount, maxAniso = 8) {
     290
   );
 
+  const tnCount = khu.thaiNhiOs ? khu.thaiNhiOs.size : 0;
   ctx.fillStyle = '#f3d5a5';
-  ctx.font = "600 36px 'Segoe UI', Roboto, sans-serif";
-  ctx.fillText(`${fmt(khu.os.size)} ô • ${pct}% đã thờ`, 320, 355);
+  ctx.font = "600 34px 'Segoe UI', Roboto, sans-serif";
+  ctx.fillText(
+    tnCount > 0 ? `${fmt(khu.os.size)} ô • ${tnCount} ô Thai Nhi` : `${fmt(khu.os.size)} ô • ${pct}% đã thờ`,
+    320,
+    355
+  );
 
-  // Thanh tiến độ đầy/trống
+  // Thanh tiến độ đầy/trống/hồng sen thai nhi
   const padX = 56, barY = 408, barW = 528, barH = 44;
   ctx.fillStyle = '#26140c';
   ctx.fillRect(padX, barY, barW, barH);
 
-  let emptyO = 0, partO = 0, fullO = 0;
-  khu.os.forEach(arr => {
+  let emptyO = 0, partO = 0, fullO = 0, lotusO = 0;
+  khu.os.forEach((arr, oNum) => {
+    if (khu.thaiNhiOs && khu.thaiNhiOs.has(oNum)) {
+      lotusO++;
+      return;
+    }
     const f = arr.filter(r => r.t).length;
     if (f === 0) emptyO++;
     else if (f >= arr.length) fullO++;
     else partO++;
   });
-  const totO = Math.max(1, emptyO + partO + fullO);
+  const totO = Math.max(1, emptyO + partO + fullO + lotusO);
   const segs = [
     [emptyO, '#27ae60'],
     [partO, '#e0a526'],
-    [fullO, '#c0392b']
+    [fullO, '#c0392b'],
+    [lotusO, '#ec4899']
   ];
   let curX = padX;
   segs.forEach(([cnt, col]) => {

@@ -504,6 +504,7 @@ main.workspace-container {
 .lg-dot.c-empty { background: #27ae60; }
 .lg-dot.c-part { background: #e0a526; }
 .lg-dot.c-full { background: #c0392b; }
+.lg-dot.c-lotus { background: #ec4899; border-color: #9d2658; }
 .lg-dot.c-focus { background: #facc15; border: 2px solid #7c1414; }
 
 .f3d-status-bar {

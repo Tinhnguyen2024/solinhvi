@@ -195,6 +195,7 @@ function buildKhuGridTexture(THREE, { khu, numRows, numCols, highlightOs, focusO
       const filled = arr.filter(r => r.t).length;
       const cap = arr.length;
       const isFocus = focusO === oNum || highlightOs.has(oNum);
+      const isThaiNhi = khu.thaiNhiOs && khu.thaiNhiOs.has(oNum);
 
       let bg, border, fg, subFg;
       if (isFocus) {
@@ -202,6 +203,12 @@ function buildKhuGridTexture(THREE, { khu, numRows, numCols, highlightOs, focusO
         border = '#fffbeb';
         fg = '#7c1414';
         subFg = '#7c2d12';
+      } else if (isThaiNhi) {
+        // Màu hồng sen trang nghiêm cho các Ô Thai Nhi
+        bg = filled >= cap ? '#d84c82' : '#f472b6';
+        border = '#9d2658';
+        fg = '#ffffff';
+        subFg = '#fdf2f8';
       } else if (filled === 0) {
         bg = '#27ae60';
         border = '#1e8449';
@@ -225,8 +232,16 @@ function buildKhuGridTexture(THREE, { khu, numRows, numCols, highlightOs, focusO
       ctx.fill();
 
       ctx.strokeStyle = border;
-      ctx.lineWidth = isFocus ? 7 : 3;
+      ctx.lineWidth = isFocus ? 7 : isThaiNhi ? 4 : 3;
       ctx.stroke();
+
+      // Chấm cánh sen nhẹ ở góc trên phải cho Ô Thai Nhi
+      if (isThaiNhi && !isFocus) {
+        ctx.fillStyle = '#fbcfe8';
+        ctx.beginPath();
+        ctx.arc(px + cellW - 14, py + 14, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.fillStyle = fg;
       ctx.font = "800 36px 'Segoe UI', Roboto, sans-serif";

@@ -79,6 +79,11 @@ export function analyzeUserMessage(rawText) {
     };
   }
 
+  // 1c. Hỏi về các Ô Thai Nhi (đánh dấu màu hồng sen)
+  if (/^(?:(?:xem|tim|cho|hoi|chi|cac|nhung|vi tri|khu|o)\s+)*(?:o\s+)?thai\s*nhi(?:\s+(?:o dau|cho nao|khu nao|o nao))?$/.test(normClean)) {
+    return { type: 'thainhi' };
+  }
+
   // 2. Lời chào đơn thuần
   if (
     /^(xin chao|chao)(\s+(chu tieu|thay|ban|chu|su|nha chua))?$|^(hello|hi|hey|a di da phat|nam mo a di da phat|mo phat|aloha|alo)$/.test(normClean)
@@ -518,6 +523,7 @@ export function createMonkAgentController({
   micBtnEl,
   micStatusEl,
   onSearchLocal,
+  onGetThaiNhiSummary,
   onNavigate,
   onGuideToRecord,
   onOpenDetail
@@ -726,6 +732,34 @@ export function createMonkAgentController({
       return;
     }
 
+    if (intent.type === 'thainhi') {
+      avatar3d.setMood('guiding', 5);
+      const summary = onGetThaiNhiSummary ? onGetThaiNhiSummary() : [];
+      if (!summary.length) {
+        appendMsg('bot', '🙏 Hiện chưa có dữ liệu các Ô Thai Nhi (hồng sen) trong sổ.');
+        return;
+      }
+      const totalOs = summary.reduce((s, x) => s + x.os.length, 0);
+      const listHtml = summary.map(x => {
+        const preview = x.os.slice(0, 12).join(', ') + (x.os.length > 12 ? ', …' : '');
+        return `
+          <div class="monk-rec-card" style="border-color:#f472b6;background:#fff5fa">
+            <div class="monk-rec-name" style="color:#9d2658">🪷 Khu ${esc(x.khuId)} (${x.os.length} ô hồng sen)</div>
+            <div class="monk-rec-meta">Các ô: ${esc(preview)}</div>
+            <div class="monk-rec-actions">
+              <button type="button" class="monk-rec-btn primary" style="background:#be185d" data-monk-khu="${esc(x.khuId)}">🚶 Vào Khu ${esc(x.khuId)}</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      appendMsg(
+        'bot',
+        `🪷 <b>Các Ô Thai Nhi</b> đã được đánh dấu màu <b>hồng sen</b> trên sơ đồ (tổng <b>${totalOs} ô</b>):${listHtml}`
+      );
+      speakVietnamese(`Các ô thai nhi đã được đánh dấu màu hồng sen, tập trung nhiều nhất ở Khu D và Khu A. Thí chủ bấm vào từng khu để xem nhé.`);
+      return;
+    }
+
     if (intent.type === 'navigate') {
       avatar3d.setMood('guiding', 4);
       let reply = '';
@@ -869,6 +903,12 @@ export function createMonkAgentController({
   }
   if (messagesEl) {
     messagesEl.addEventListener('click', e => {
+      const btnKhu = e.target.closest('[data-monk-khu]');
+      if (btnKhu && onNavigate) {
+        closePanel();
+        onNavigate({ target: 'khu', khuId: btnKhu.dataset.monkKhu });
+        return;
+      }
       const btnGuide = e.target.closest('[data-monk-guide]');
       if (btnGuide) {
         const rec = lastMatchedRecords[Number(btnGuide.dataset.monkGuide)];
