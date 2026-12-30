@@ -408,7 +408,7 @@ function openDetail(r, fromMap) {
   const rows = [
     ['Họ và tên', esc(r.t)], ['Pháp danh', esc(r.p)], ['Tuổi', esc(show(r.tu))], ['Ngày mất (âm lịch)', esc(r.n)],
     ['Vị trí', `<span class="pos-badge">${esc(posText(r))}</span>`], ['Số cũ', esc(show(r.sc))], ['Hình', esc(show(r.h))],
-    ['Liên lạc', contactHtml(r.l)], ['Dòng trong Excel', esc(`Sổ Hương Linh ${r.k} – dòng ${r.row}`)]
+    ['Liên lạc', contactHtml(r.l)]
   ].filter(x => x[1]);
   $('#detailBody').innerHTML = `<div class="d-name">${esc(r.t)}</div><table class="d-table">${rows.map(x => `<tr><td>${x[0]}</td><td>${x[1]}</td></tr>`).join('')}</table>`;
   $('#btnDetailMap').hidden = !!fromMap;
