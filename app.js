@@ -619,17 +619,73 @@ document.addEventListener('DOMContentLoaded', () => {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let swReloading = false;
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!hadController || swReloading) return;
+    let swReg = null;
+    const safeReloadOnce = tag => {
+      if (swReloading) return;
+      const key = 'slv_reloaded_' + tag;
+      if (sessionStorage.getItem(key) === '1') return;
+      sessionStorage.setItem(key, '1');
       swReloading = true;
       location.reload();
+    };
+    const activateWaiting = reg => {
+      if (reg && reg.waiting) {
+        try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (e) { }
+      }
+    };
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController) return;
+      safeReloadOnce('sw');
     });
-    navigator.serviceWorker.register('sw.js').then(reg => {
-      reg.update().catch(() => { });
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) reg.update().catch(() => { });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+      swReg = reg;
+      activateWaiting(reg);
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            activateWaiting(reg);
+          }
+        });
       });
+      reg.update().catch(() => { });
     }).catch(() => { });
+
+    // Kiểm tra version.json mỗi khi mở app hoặc quay lại app trên điện thoại (Android & iPhone PWA)
+    let lastVerCheck = 0;
+    const checkAppVersion = async () => {
+      if (Date.now() - lastVerCheck < 30e3) return;
+      lastVerCheck = Date.now();
+      if (swReg) swReg.update().catch(() => { });
+      try {
+        const res = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const info = await res.json();
+        const serverVer = info && info.ver ? String(info.ver) : '';
+        if (!serverVer) return;
+        const localVer = localStorage.getItem('slv_app_ver') || '';
+        if (!localVer) {
+          localStorage.setItem('slv_app_ver', serverVer);
+          return;
+        }
+        if (localVer !== serverVer) {
+          localStorage.setItem('slv_app_ver', serverVer);
+          if ('caches' in window) {
+            const ks = await caches.keys();
+            await Promise.all(
+              ks.filter(k => k !== 'solinhvi-data' && k !== 'solinhvi-static-v1').map(k => caches.delete(k))
+            );
+          }
+          if (swReg) await swReg.update().catch(() => { });
+          safeReloadOnce('ver_' + serverVer);
+        }
+      } catch (e) { }
+    };
+    checkAppVersion();
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAppVersion(); });
+    window.addEventListener('pageshow', e => { if (e.persisted) checkAppVersion(); });
+    window.addEventListener('focus', () => { checkAppVersion(); });
   }
   initAdmin();
   loadData(false);

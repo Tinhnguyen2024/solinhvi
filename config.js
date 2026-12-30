@@ -8,7 +8,7 @@ window.APP_CONFIG = {
   HIEN_LIEN_LAC: true,                         // false = ẩn hẳn cột ĐT-ĐC liên lạc
   SO_KET_QUA: 50,                              // số kết quả hiển thị mỗi lần
   MAC_DINH_3D: true,                           // true = mở sẵn Linh Đường 3D
-  HIEN_NUT_2D: true,                           // true = hiện nút chuyển nhanh 3D <-> Bản 2D
+  HIEN_NUT_2D: false,                          // false = ẩn thanh chuyển Bản 2D (chỉ tự rơi về 2D nếu máy không hỗ trợ WebGL)
   SO_TANG_KE: 15,                              // Số tầng kệ xếp từ dưới lên trên trong Tủ 3D mỗi Khu
   CHIEU_CAO_CHU_TIEU_CM: 170,                  // Chiều cao Chú Tiểu 3D (cm) đối chiếu thực tế
   THONG_BAO: [

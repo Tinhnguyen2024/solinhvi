@@ -58,15 +58,19 @@ main.workspace-container {
   }
   .workspace-grid.mode-3d .search-column {
     position: absolute;
-    top: 56px;
+    top: 14px;
     left: 14px;
     z-index: 12;
     width: 310px;
     max-width: calc(38% - 16px);
-    max-height: calc(100% - 70px);
+    max-height: calc(100% - 28px);
     overflow-y: auto;
     padding-right: 2px;
     scrollbar-width: thin;
+  }
+  .workspace-grid.mode-3d:has(#viewModeBar:not([hidden])) .search-column {
+    top: 56px;
+    max-height: calc(100% - 70px);
   }
   .workspace-grid.mode-3d .search-column .res-head {
     background: rgba(255, 250, 240, 0.95);
@@ -141,6 +145,9 @@ main.workspace-container {
 }
 
 /* Thanh chuyển đổi 3D <-> 2D */
+.view-mode-bar[hidden] {
+  display: none !important;
+}
 .view-mode-bar {
   display: flex;
   align-items: center;

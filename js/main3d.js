@@ -28,8 +28,8 @@ function initLinhDuong3D() {
   let viewMode = cfg.MAC_DINH_3D === false || !supportsWebGL() ? '2d' : 'temple3d'; // 'temple3d' | 'hall3d' | 'khu3d' | '2d'
   let lastSearchRecords = [];
 
-  if (viewModeBar && cfg.HIEN_NUT_2D === false) {
-    viewModeBar.hidden = true;
+  if (viewModeBar) {
+    viewModeBar.hidden = cfg.HIEN_NUT_2D !== true;
   }
 
   let temple3d = null;

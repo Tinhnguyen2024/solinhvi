@@ -302,62 +302,10 @@ export function createTemple3DController({
   }
 
   function renderHud() {
+    // Ẩn hoàn toàn bảng HUD mặc định ở Toàn cảnh 3D để không che mô hình và Chú Tiểu 3D
     if (!hudEl) return;
-    if (!state.khus.length) {
-      hudEl.hidden = true;
-      return;
-    }
-
-    const totalFilled = state.khus.reduce((s, k) => s + k.filled, 0);
-    const totalSlots = state.khus.reduce((s, k) => s + k.total, 0);
-    const totalHits = Array.from(state.highlightKhus.values()).reduce((a, b) => a + b, 0);
-
-    const sel = state.selectedKhu ? state.khus.find(k => k.id === state.selectedKhu) : null;
-
-    if (sel) {
-      const pct = sel.total ? Math.round((sel.filled / sel.total) * 100) : 0;
-      const hi = state.highlightKhus.get(sel.id) || 0;
-      hudEl.hidden = false;
-      hudEl.innerHTML = `
-        <div class="t3d-hud-card">
-          <div class="t3d-hud-top">
-            <span class="t3d-hud-badge">🏮 KHU ${esc(sel.id)} • ${sel.id <= 'D' ? 'CÁNH TRÁI ĐẠI SẢNH' : 'CÁNH PHẢI ĐẠI SẢNH'}</span>
-            <button type="button" class="t3d-hud-close" data-hud-close aria-label="Đóng">✕</button>
-          </div>
-          <div class="t3d-hud-title">Khu ${esc(sel.id)} — ${fmt(sel.filled)} / ${fmt(sel.total)} linh vị (${pct}%)</div>
-          <div class="t3d-hud-sub">${fmt(sel.os.size)} ô${hi > 0 ? ` • <b style="color:#c2410c">★ Có ${hi} kết quả tìm kiếm</b>` : ''}</div>
-          <div class="t3d-hud-actions">
-            <button type="button" class="t3d-hud-btn primary" data-hud-enter-khu="${esc(sel.id)}">🚶 Chú Tiểu dẫn vào Khu ${esc(sel.id)}</button>
-            <button type="button" class="t3d-hud-btn secondary" data-hud-enter-hall>🏛️ Vào Đại sảnh</button>
-          </div>
-        </div>
-      `;
-      return;
-    }
-
-    hudEl.hidden = false;
-    hudEl.innerHTML = `
-      <div class="t3d-hud-card">
-        <div class="t3d-hud-top">
-          <span class="t3d-hud-badge">🏯 TOÀN CẢNH ${esc(state.title.toUpperCase())} 3D</span>
-          <span class="t3d-hud-mini">${state.khus.length} Khu • ${fmt(totalFilled)} linh vị</span>
-        </div>
-        <div class="t3d-hud-sub">
-          ${totalHits > 0
-            ? `<b style="color:#c2410c">★ Tìm thấy ${totalHits} linh vị</b> — chạm Khu phát sáng hoặc vào Đại sảnh.`
-            : `Chạm <b>Cửa Chính</b> để bước vào Đại sảnh, hoặc chọn nhanh một Khu bên dưới:`}
-        </div>
-        <div class="t3d-zone-strip">
-          ${state.khus.map(k => {
-            const hi = state.highlightKhus.get(k.id) || 0;
-            return `<button type="button" class="t3d-zone-pill${hi > 0 ? ' is-hi' : ''}" data-hud-enter-khu="${esc(k.id)}">Khu ${esc(k.id)}${hi > 0 ? ` ★${hi}` : ''}</button>`;
-          }).join('')}
-        </div>
-        <div class="t3d-hud-actions">
-          <button type="button" class="t3d-hud-btn primary" data-hud-enter-hall>🏛️ Bước vào Đại sảnh 3D (Chú Tiểu dẫn đường)</button>
-        </div>
-      </div>
-    `;
+    hudEl.hidden = true;
+    hudEl.innerHTML = '';
   }
 
   function clearGroup(group) {
@@ -700,11 +648,7 @@ export function createTemple3DController({
 
     const ud = hits[0].object.userData || {};
     if (ud.action === 'khu' && ud.khuId) {
-      if (state.selectedKhu === ud.khuId) {
-        if (onSelectKhu) onSelectKhu(ud.khuId);
-      } else {
-        focusKhuOnExterior(ud.khuId);
-      }
+      if (onSelectKhu) onSelectKhu(ud.khuId);
     } else if (ud.action === 'enterHall') {
       if (onEnterHall) onEnterHall();
     }
@@ -918,11 +862,7 @@ export function createTemple3DController({
       const btn = e.target.closest('[data-rail-khu]');
       if (!btn) return;
       const id = btn.dataset.railKhu;
-      if (state.selectedKhu === id) {
-        if (onSelectKhu) onSelectKhu(id);
-      } else {
-        focusKhuOnExterior(id);
-      }
+      if (onSelectKhu) onSelectKhu(id);
     });
   }
 
