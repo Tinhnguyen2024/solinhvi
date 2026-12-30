@@ -455,6 +455,8 @@ export function createKhuCabinet3DController({
     focusS: null,
     focusRec: null,
     gridMesh: null,
+    floorMesh: null,
+    destMarker: null,
     gridBox: null, // { width, height, centerY, frontZ, layout }
     glowMesh: null,
     nameTagSprite: null,
@@ -723,6 +725,8 @@ export function createKhuCabinet3DController({
     clearGroup(cabGroup);
     state.clickableMonkMeshes = [];
     state.gridMesh = null;
+    state.floorMesh = null;
+    state.destMarker = null;
     state.glowMesh = null;
     state.nameTagSprite = null;
 
@@ -757,11 +761,22 @@ export function createKhuCabinet3DController({
     const woodDarkMat = new THREE.MeshStandardMaterial({ color: 0x3b140d, roughness: 0.72 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.32, metalness: 0.55 });
 
-    // 1. Sàn gỗ trước mặt tủ
+    // 1. Sàn gỗ trước mặt tủ (chạm lên sàn để Chú Tiểu đi ngang đến vị trí đó)
     const floor = new THREE.Mesh(new THREE.BoxGeometry(gridW + 5.6, 0.16, 6.2), floorMat);
     floor.position.set(0, -0.08, 2.2);
     floor.receiveShadow = true;
     cabGroup.add(floor);
+    state.floorMesh = floor;
+
+    const destRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.18, 0.27, 24),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    destRing.rotation.x = -Math.PI / 2;
+    destRing.position.set(0, 0.015, monkWalk.z);
+    destRing.visible = false;
+    cabGroup.add(destRing);
+    state.destMarker = destRing;
 
     // 2. Khung tủ chính + chân đế + mái đỉnh
     const base = new THREE.Mesh(new THREE.BoxGeometry(gridW + 0.34, baseH, cabDepth + 0.12), woodDarkMat);
@@ -868,6 +883,23 @@ export function createKhuCabinet3DController({
         if (oNum && state.khu && state.khu.os.has(oNum)) {
           const targetStt = state.focusO === oNum ? state.focusS : null;
           if (onSelectO) onSelectO(state.khu.id, oNum, targetStt);
+          return;
+        }
+      }
+    }
+
+    // 3. Chạm vào sàn gỗ trước tủ -> Chú Tiểu bước ngang tới vị trí vừa chạm
+    if (state.floorMesh && monkObj) {
+      const floorHits = ray.intersectObject(state.floorMesh, false);
+      if (floorHits.length) {
+        const tx = clamp(floorHits[0].point.x, -state.cabHalfW - 0.65, state.cabHalfW + 0.65);
+        monkWalk.targetX = tx;
+        monkWalk.targetYaw = 0;
+        monkWalk.running = true;
+        monkWalk.arrived = false;
+        if (state.destMarker) {
+          state.destMarker.position.set(tx, 0.015, monkWalk.z);
+          state.destMarker.visible = true;
         }
       }
     }
@@ -966,9 +998,12 @@ export function createKhuCabinet3DController({
       } else {
         if (monkWalk.running) {
           monkWalk.running = false;
-          monkWalk.arrived = true;
+          monkWalk.arrived = Boolean(state.focusO);
+          if (state.destMarker) state.destMarker.visible = false;
           if (state.focusO) {
             setMonkBubble(`📍 Đây là Ô ${state.focusO}!`, 'Chạm vào Ô để xem bài vị');
+          } else {
+            setMonkBubble('🙏 Thí chủ tìm ai?', 'Chạm để gõ hoặc nói tên');
           }
         }
         monkWalk.yaw += (monkWalk.targetYaw - monkWalk.yaw) * Math.min(1, dt * 8);
@@ -990,6 +1025,12 @@ export function createKhuCabinet3DController({
 
       monkObj.group.position.set(monkWalk.x, 0, monkWalk.z);
       monkObj.group.rotation.y = monkWalk.yaw;
+    }
+
+    // Nhịp thở vòng định vị điểm đến trên sàn
+    if (state.destMarker && state.destMarker.visible) {
+      const sc = 0.9 + Math.sin(t * 6.5) * 0.16;
+      state.destMarker.scale.set(sc, sc, 1);
     }
 
     // Nhấp nháy ô phát sáng

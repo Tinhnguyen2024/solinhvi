@@ -1,4 +1,4 @@
-const VER = 'solinhvi-v7';
+const VER = 'solinhvi-v8';
 const STATIC_CACHE = 'solinhvi-static-v1';
 const DATA_CACHE = 'solinhvi-data';
 

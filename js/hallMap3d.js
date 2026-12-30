@@ -417,6 +417,8 @@ export function createHallMap3DController({
     khuSpots: new Map(),      // khuId -> { side, cx, cz, standX, standZ, faceYaw }
     clickableKhuMeshes: [],
     clickableMonkMeshes: [],
+    walkableMeshes: [],
+    destMarker: null,
     beaconMeshes: [],
     nearKhuId: null
   };
@@ -508,6 +510,8 @@ export function createHallMap3DController({
     clearGroup(hallGroup);
     state.clickableKhuMeshes = [];
     state.clickableMonkMeshes = [];
+    state.walkableMeshes = [];
+    state.destMarker = null;
     state.khuSpots.clear();
     state.beaconMeshes = [];
 
@@ -521,17 +525,39 @@ export function createHallMap3DController({
     const redWoodMat = new THREE.MeshStandardMaterial({ color: 0x7c1818, roughness: 0.55 });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.35, metalness: 0.55 });
 
-    // 1. Sàn đại sảnh & thảm đỏ lối đi giữa
+    // 1. Sàn đại sảnh & thảm đỏ lối đi giữa (nhấn vào sàn/thảm để điều khiển Chú Tiểu đi đến)
     const floor = new THREE.Mesh(new THREE.BoxGeometry(HALL_W, 0.24, HALL_D), floorMat);
     floor.position.y = -0.12;
     floor.receiveShadow = true;
     hallGroup.add(floor);
+    state.walkableMeshes.push(floor);
 
     const runner = new THREE.Mesh(new THREE.PlaneGeometry(2.1, HALL_D - 1.6), runnerMat);
     runner.rotation.x = -Math.PI / 2;
     runner.position.set(0, 0.008, 0.35);
     runner.receiveShadow = true;
     hallGroup.add(runner);
+    state.walkableMeshes.push(runner);
+
+    // Vòng sáng định vị điểm đến trên sàn khi người dùng chạm màn hình di chuyển Chú Tiểu
+    const destGroup = new THREE.Group();
+    const destOuter = new THREE.Mesh(
+      new THREE.RingGeometry(0.24, 0.34, 28),
+      new THREE.MeshBasicMaterial({ color: 0xfde047, side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+    );
+    destOuter.rotation.x = -Math.PI / 2;
+    destGroup.add(destOuter);
+    const destInner = new THREE.Mesh(
+      new THREE.CircleGeometry(0.11, 20),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+    );
+    destInner.rotation.x = -Math.PI / 2;
+    destInner.position.y = 0.002;
+    destGroup.add(destInner);
+    destGroup.position.set(0, 0.02, 0);
+    destGroup.visible = false;
+    hallGroup.add(destGroup);
+    state.destMarker = destGroup;
 
     [-1.1, 1.1].forEach(rx => {
       const strip = new THREE.Mesh(new THREE.PlaneGeometry(0.08, HALL_D - 1.6), runnerBorderMat);
@@ -706,7 +732,7 @@ export function createHallMap3DController({
       if (enterBtn) {
         if (nextNear) {
           enterBtn.hidden = false;
-          enterBtn.textContent = `🚪 Vào Tủ 3D Khu ${nextNear}`;
+          enterBtn.textContent = `🚪 Vào Khu ${nextNear}`;
           enterBtn.dataset.khuId = nextNear;
         } else {
           enterBtn.hidden = true;
@@ -715,7 +741,32 @@ export function createHallMap3DController({
     }
   }
 
+  function hideDestMarker() {
+    if (state.destMarker) state.destMarker.visible = false;
+  }
+
+  function walkMonkToPoint(worldX, worldZ) {
+    const tx = clamp(worldX, -2.05, 2.05);
+    const tz = clamp(worldZ, -3.55, 5.15);
+    if (Math.hypot(tx - walk.x, tz - walk.z) < 0.16) return;
+
+    walk.queue = [{ x: tx, z: tz }];
+    orbit.followMonk = false;
+    setStatus('');
+
+    if (state.destMarker) {
+      state.destMarker.position.set(tx, 0.02, tz);
+      state.destMarker.visible = true;
+    }
+
+    walk.onArrive = () => {
+      hideDestMarker();
+      setMonkBubble('🙏 Thí chủ tìm ai?', 'Chạm Chú Tiểu để hỏi');
+    };
+  }
+
   function walkMonkToKhu(khuId, { autoEnter = true, onArrived = null } = {}) {
+    hideDestMarker();
     const id = String(khuId || '').toUpperCase();
     const sp = state.khuSpots.get(id);
     if (!sp) {
@@ -774,6 +825,14 @@ export function createHallMap3DController({
     if (khuHits.length) {
       const id = khuHits[0].object.userData && khuHits[0].object.userData.khuId;
       if (id) walkMonkToKhu(id, { autoEnter: true });
+      return;
+    }
+
+    // 3. Chạm vào sàn/thảm lối đi giữa -> Chú Tiểu 3D bước thẳng tới vị trí vừa chạm
+    const floorHits = ray.intersectObjects(state.walkableMeshes, false);
+    if (floorHits.length) {
+      const pt = floorHits[0].point;
+      walkMonkToPoint(pt.x, pt.z);
     }
   }
 
@@ -844,6 +903,7 @@ export function createHallMap3DController({
         walk.keys.add(k);
         walk.queue = [];
         walk.onArrive = null;
+        hideDestMarker();
       }
     });
     window.addEventListener('keyup', e => {
@@ -871,6 +931,7 @@ export function createHallMap3DController({
         e.preventDefault();
         walk.queue = [];
         walk.onArrive = null;
+        hideDestMarker();
         walk.activeDir.x = dx;
         walk.activeDir.z = dz;
       };
@@ -996,6 +1057,12 @@ export function createHallMap3DController({
       orbit.lookZ + Math.cos(orbit.yaw) * cosP * orbit.dist
     );
     camera.lookAt(orbit.lookX, 0.9, orbit.lookZ);
+
+    // Nhịp thở vòng định vị điểm đến trên sàn
+    if (state.destMarker && state.destMarker.visible) {
+      const sc = 0.92 + Math.sin(t * 6.5) * 0.16;
+      state.destMarker.scale.set(sc, 1, sc);
+    }
 
     // Nhấp nháy nhẹ viền vàng Khu có kết quả tìm kiếm
     const pulse = 0.6 + Math.sin(t * 5) * 0.4;
