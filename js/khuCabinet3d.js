@@ -447,6 +447,8 @@ export function createKhuCabinet3DController({
   let paused = false;
   let disposed = false;
 
+  let rowsPerCab = clamp(Number(rowsPerCabinet) || 15, 8, 20);
+
   const state = {
     khu: null,
     allKhus: [],
@@ -732,7 +734,7 @@ export function createKhuCabinet3DController({
 
     const khu = state.khu;
     const maxAniso = renderer ? Math.min(8, renderer.capabilities.getMaxAnisotropy()) : 4;
-    const numRows = clamp(Number(rowsPerCabinet) || 15, 8, 20);
+    const numRows = rowsPerCab;
     const numCols = Math.max(10, Math.ceil((khu.maxO || 1) / numRows));
 
     const { tex: gridTex, layout } = buildKhuGridTexture(THREE, {
@@ -1063,7 +1065,7 @@ export function createKhuCabinet3DController({
     if (initialized) return true;
     if (!supportsWebGL()) return false;
 
-    mountEl.innerHTML = '<div class="t3d-loading">🏮 Đang dựng Tủ/Kệ 3D…</div>';
+    mountEl.innerHTML = '<div class="t3d-loading">🏮 Đang dựng Tủ/Kệ…</div>';
 
     try {
       THREE = await loadThree();
@@ -1128,6 +1130,15 @@ export function createKhuCabinet3DController({
 
   return {
     init,
+    setRowsPerCabinet(n) {
+      const next = clamp(Number(n) || 15, 8, 20);
+      if (next === rowsPerCab) return;
+      rowsPerCab = next;
+      if (initialized && state.khu) {
+        buildCabinetScene();
+        resetCamera();
+      }
+    },
     setAllKhus(khus) {
       state.allKhus = Array.isArray(khus) ? khus : [];
       if (khuSelectEl) {

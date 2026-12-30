@@ -1087,7 +1087,7 @@ export function createHallMap3DController({
     if (initialized) return true;
     if (!supportsWebGL()) return false;
 
-    mountEl.innerHTML = '<div class="t3d-loading">🏛️ Đang dựng Đại sảnh Linh Đường 3D…</div>';
+    mountEl.innerHTML = '<div class="t3d-loading">🏛️ Đang dựng Đại sảnh Linh Đường…</div>';
 
     try {
       THREE = await loadThree();

@@ -1,7 +1,7 @@
 {
-  "name": "Sổ Linh Vị - Tra Cứu & Linh Đường 3D",
+  "name": "Sổ Linh Vị - Tra Cứu & Linh Đường",
   "short_name": "Sổ Linh Vị",
-  "description": "Tra cứu thông tin linh vị, Linh Đường 3D và Chú Tiểu 3D dẫn đường",
+  "description": "Tra cứu thông tin linh vị, sơ đồ Linh Đường và Chú Tiểu dẫn đường",
   "lang": "vi",
   "id": "./",
   "start_url": "./",

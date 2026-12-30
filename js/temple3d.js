@@ -771,7 +771,7 @@ export function createTemple3DController({
       return false;
     }
 
-    mountEl.innerHTML = '<div class="t3d-loading">✨ Đang khởi tạo mô hình Linh Đường 3D…</div>';
+    mountEl.innerHTML = '<div class="t3d-loading">✨ Đang khởi tạo mô hình Linh Đường…</div>';
 
     try {
       THREE = await loadThree();

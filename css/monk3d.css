@@ -530,6 +530,22 @@ main.workspace-container {
   padding-bottom: 92px;
 }
 
+.cfg-check {
+  display: flex !important;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600 !important;
+  margin-top: 10px !important;
+  cursor: pointer;
+}
+.cfg-check input[type="checkbox"] {
+  width: 18px !important;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--red, #8b1a1a);
+  flex: none;
+}
+
 /* Bộ điều khiển D-pad Chú Tiểu đi bộ trong Đại sảnh */
 .f3d-controls {
   position: absolute;

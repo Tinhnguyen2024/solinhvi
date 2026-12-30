@@ -335,6 +335,16 @@ function initLinhDuong3D() {
   }
 
   window.addEventListener('slv:data', syncDataTo3D);
+  window.addEventListener('slv:config', () => {
+    const nextCfg = (api.getState().config) || {};
+    if (viewModeBar) viewModeBar.hidden = nextCfg.HIEN_NUT_2D !== true;
+    if (nextCfg.HIEN_NUT_2D !== true && viewMode === '2d' && supportsWebGL()) {
+      setViewMode('temple3d');
+      temple3d.init();
+    }
+    if (khu3d && nextCfg.SO_TANG_KE) khu3d.setRowsPerCabinet(nextCfg.SO_TANG_KE);
+    syncDataTo3D();
+  });
   window.addEventListener('slv:search', e => {
     lastSearchRecords = (e.detail && e.detail.list) || [];
     temple3d.setHighlights(lastSearchRecords);

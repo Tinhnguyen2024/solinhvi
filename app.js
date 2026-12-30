@@ -1,8 +1,32 @@
 'use strict';
-const C = Object.assign({
-  TIEU_DE: 'SỔ LINH VỊ', PHU_DE: 'Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến', TEN_LINH_DUONG: 'LINH ĐƯỜNG',
-  DATA_URL: 'data/LINH_VI.xlsx', AN_BOT_SDT: true, HIEN_LIEN_LAC: true, SO_KET_QUA: 50, THONG_BAO: []
+const DEFAULT_CFG = Object.assign({
+  TIEU_DE: 'SỔ LINH VỊ',
+  PHU_DE: 'Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến',
+  TEN_LINH_DUONG: 'LINH ĐƯỜNG',
+  TEN_TAB_TRA_CUU: 'Tra cứu & Linh Đường',
+  TEN_TAB_THONG_BAO: 'Thông báo',
+  TEN_CHU_TIEU: 'Chú Tiểu Dẫn Đường',
+  DATA_URL: 'data/LINH_VI.xlsx',
+  AN_BOT_SDT: true,
+  HIEN_LIEN_LAC: true,
+  SO_KET_QUA: 50,
+  MAC_DINH_3D: true,
+  HIEN_NUT_2D: false,
+  SO_TANG_KE: 15,
+  CHIEU_CAO_CHU_TIEU_CM: 170,
+  THONG_BAO: []
 }, window.APP_CONFIG || {});
+const SETTINGS_KEY = 'solinhvi_ui_settings_v1';
+const C = Object.assign({}, DEFAULT_CFG);
+try {
+  const savedCfg = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null');
+  if (savedCfg && typeof savedCfg === 'object') {
+    const serverTs = Number(DEFAULT_CFG.SETTINGS_UPDATED_AT || 0);
+    const localTs = Number(savedCfg.SETTINGS_UPDATED_AT || 0);
+    if (localTs >= serverTs) Object.assign(C, savedCfg);
+    else localStorage.removeItem(SETTINGS_KEY);
+  }
+} catch (e) { }
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -459,10 +483,34 @@ window.SLV_API = {
   toast
 };
 
+function applyUiConfig() {
+  if ($('#appTitle')) $('#appTitle').textContent = C.TIEU_DE || 'SỔ LINH VỊ';
+  if ($('#appSub')) $('#appSub').textContent = C.PHU_DE || '';
+  if ($('#tabTraCuuBtn')) $('#tabTraCuuBtn').textContent = C.TEN_TAB_TRA_CUU || 'Tra cứu & Linh Đường';
+  if ($('#tabThongBaoBtn')) $('#tabThongBaoBtn').textContent = C.TEN_TAB_THONG_BAO || 'Thông báo';
+  if ($('#templeTitle')) $('#templeTitle').textContent = C.TEN_LINH_DUONG || 'LINH ĐƯỜNG';
+  if ($('#monkPanelTitle')) $('#monkPanelTitle').textContent = '🙏 ' + (C.TEN_CHU_TIEU || 'Chú Tiểu Dẫn Đường');
+  document.title = (C.TIEU_DE || 'SỔ LINH VỊ') + ' - ' + (C.TEN_TAB_TRA_CUU || 'Tra Cứu & Linh Đường');
+  fillSettingsForm();
+  window.dispatchEvent(new CustomEvent('slv:config', { detail: { config: C } }));
+}
+
+function fillSettingsForm() {
+  if (!$('#settingsForm')) return;
+  $('#cfgTieuDe').value = C.TIEU_DE || '';
+  $('#cfgPhuDe').value = C.PHU_DE || '';
+  $('#cfgTabTraCuu').value = C.TEN_TAB_TRA_CUU || '';
+  $('#cfgTabThongBao').value = C.TEN_TAB_THONG_BAO || '';
+  $('#cfgTenLinhDuong').value = C.TEN_LINH_DUONG || '';
+  $('#cfgTenChuTieu').value = C.TEN_CHU_TIEU || '';
+  $('#cfgSoTangKe').value = C.SO_TANG_KE || 15;
+  $('#cfgHien2D').checked = Boolean(C.HIEN_NUT_2D);
+  $('#cfgAnSdt').checked = Boolean(C.AN_BOT_SDT);
+}
+
 /* ---------------- Sự kiện ---------------- */
 document.addEventListener('DOMContentLoaded', () => {
-  $('#appTitle').textContent = C.TIEU_DE; $('#appSub').textContent = C.PHU_DE;
-  $('#templeTitle').textContent = C.TEN_LINH_DUONG; document.title = C.TIEU_DE + ' - Tra Cứu & Linh Đường 3D';
+  applyUiConfig();
   renderInfo();
 
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
@@ -525,6 +573,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#adminLoginForm').addEventListener('submit', handleAdminLogin);
   $('#btnAdminLogout').addEventListener('click', adminLogout);
   $('#btnRefreshQueue').addEventListener('click', () => loadAdminQueue(true));
+  if ($('#settingsForm')) $('#settingsForm').addEventListener('submit', handleSaveSettings);
+  if ($('#btnResetSettings')) $('#btnResetSettings').addEventListener('click', handleResetSettings);
   $('#editForm').addEventListener('submit', handleEditSubmit);
   $('#btnProposeDelete').addEventListener('click', handleProposeDelete);
   $('#btnShare').addEventListener('click', async () => {
@@ -765,7 +815,90 @@ function syncAdminUi() {
     const label = ADM.name ? `${ADM.name} (${ADM.user}/${ADM.repo})` : `${ADM.user}/${ADM.repo}`;
     $('#adminStatus').innerHTML = `Đang đăng nhập Quản trị: <b>${esc(label)}</b>.<br>Chạm vào một linh vị để <b>Sửa/Xóa</b>, hoặc chạm vào <b>vị trí trống</b> trên sơ đồ để <b>Thêm mới</b>.`;
     $('#adminBar').textContent = `🔐 Quản trị · Hàng đợi: ${ADM_QUEUE.length}`;
+    fillSettingsForm();
   }
+}
+
+function buildConfigJsSource(cfgObj) {
+  return '/* ====== CẤU HÌNH ỨNG DỤNG – cập nhật tự động từ mục Cài đặt Quản trị ====== */\n'
+    + 'window.APP_CONFIG = ' + JSON.stringify(cfgObj, null, 2) + ';\n';
+}
+
+async function ghUpsertFile(path, contentStr, message) {
+  const apiBase = `https://api.github.com/repos/${encodeURIComponent(ADM.user)}/${encodeURIComponent(ADM.repo)}/contents/${path}`;
+  let sha = undefined;
+  const rGet = await fetch(`${apiBase}?ref=${encodeURIComponent(ADM.branch || 'main')}&t=${Date.now()}`, {
+    headers: ghHeaders(ADM.token),
+    cache: 'no-store'
+  });
+  if (rGet.ok) {
+    const d = await rGet.json();
+    sha = d && d.sha;
+  }
+  const body = { message, content: utf8ToB64(contentStr), branch: ADM.branch || 'main' };
+  if (sha) body.sha = sha;
+  const rPut = await fetch(apiBase, {
+    method: 'PUT',
+    headers: Object.assign({ 'Content-Type': 'application/json' }, ghHeaders(ADM.token)),
+    body: JSON.stringify(body)
+  });
+  if (!rPut.ok) {
+    const t = await rPut.text().catch(() => '');
+    throw new Error(`HTTP ${rPut.status}: ${t.slice(0, 80)}`);
+  }
+}
+
+async function handleSaveSettings(e) {
+  e.preventDefault();
+  const next = {
+    TIEU_DE: ($('#cfgTieuDe').value || '').trim() || 'SỔ LINH VỊ',
+    PHU_DE: ($('#cfgPhuDe').value || '').trim(),
+    TEN_TAB_TRA_CUU: ($('#cfgTabTraCuu').value || '').trim() || 'Tra cứu & Linh Đường',
+    TEN_TAB_THONG_BAO: ($('#cfgTabThongBao').value || '').trim() || 'Thông báo',
+    TEN_LINH_DUONG: ($('#cfgTenLinhDuong').value || '').trim() || 'LINH ĐƯỜNG',
+    TEN_CHU_TIEU: ($('#cfgTenChuTieu').value || '').trim() || 'Chú Tiểu Dẫn Đường',
+    SO_TANG_KE: Math.max(8, Math.min(20, parseInt($('#cfgSoTangKe').value, 10) || 15)),
+    HIEN_NUT_2D: Boolean($('#cfgHien2D').checked),
+    AN_BOT_SDT: Boolean($('#cfgAnSdt').checked),
+    SETTINGS_UPDATED_AT: Date.now()
+  };
+  Object.assign(C, next);
+  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch (err) { }
+  applyUiConfig();
+  if (S.entry) renderTemple();
+
+  if (!isAdmin()) {
+    toast('✅ Đã áp dụng cài đặt trên thiết bị này');
+    return;
+  }
+
+  const btn = $('#btnSaveSettings');
+  btn.disabled = true;
+  btn.textContent = 'Đang lưu lên GitHub…';
+  try {
+    const fullCfg = Object.assign({}, DEFAULT_CFG, C);
+    await ghUpsertFile('config.js', buildConfigJsSource(fullCfg), 'Cap nhat cai dat giao dien (config.js)');
+    const verStamp = 'cfg-' + Date.now();
+    try {
+      await ghUpsertFile('version.json', JSON.stringify({ ver: verStamp }, null, 2) + '\n', 'Cap nhat version.json sau khi doi cai dat');
+      localStorage.setItem('slv_app_ver', verStamp);
+    } catch (e2) { }
+    toast('✅ Đã lưu cài đặt lên Web & Mobile (sẽ tự cập nhật sau ~1 phút)');
+  } catch (err) {
+    toast('⚠️ Đã lưu trên máy này, nhưng chưa đẩy được lên GitHub: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '💾 Lưu cài đặt lên Web & Mobile';
+  }
+}
+
+function handleResetSettings() {
+  if (!confirm('Khôi phục cài đặt giao diện về mặc định theo file config.js?')) return;
+  try { localStorage.removeItem(SETTINGS_KEY); } catch (e) { }
+  Object.assign(C, DEFAULT_CFG);
+  applyUiConfig();
+  if (S.entry) renderTemple();
+  toast('Đã khôi phục cài đặt mặc định');
 }
 function openAdminLogin() {
   const det = detectGhFromUrl();

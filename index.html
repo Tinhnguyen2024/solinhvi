@@ -11,19 +11,19 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Sổ Linh Vị">
-<title>Sổ Linh Vị - Tra Cứu &amp; Linh Đường 3D</title>
+<title>Sổ Linh Vị - Tra Cứu &amp; Linh Đường</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="css/monk3d.css">
 </head>
 <body>
 <header class="hero">
   <h1 id="appTitle">SỔ LINH VỊ</h1>
-  <p id="appSub">Cổng Thông Tin, Tra Cứu &amp; Linh Đường 3D Trực Tuyến</p>
+  <p id="appSub">Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến</p>
   <button id="adminBar" class="admin-pill" hidden></button>
 </header>
 <nav class="tabs">
-  <button class="tab active" data-tab="tra-cuu">Tra cứu &amp; Linh Đường 3D</button>
-  <button class="tab" data-tab="thong-bao">Thông báo</button>
+  <button class="tab active" id="tabTraCuuBtn" data-tab="tra-cuu">Tra cứu &amp; Linh Đường</button>
+  <button class="tab" id="tabThongBaoBtn" data-tab="thong-bao">Thông báo</button>
 </nav>
 <div id="installBanner" class="inst-bar" hidden>
   <div class="inst-txt" id="instBarText">📲 Cài <b>Sổ Linh Vị</b> thành ứng dụng trên điện thoại</div>
@@ -58,7 +58,7 @@
         <div class="temple-panel-card">
           <div class="view-mode-bar" id="viewModeBar" hidden>
             <div class="view-mode-switch" role="tablist" aria-label="Chế độ xem Linh Đường">
-              <button type="button" class="view-mode-btn active" id="btnMode3D" role="tab" aria-selected="true">🗿 Linh Đường 3D</button>
+              <button type="button" class="view-mode-btn active" id="btnMode3D" role="tab" aria-selected="true">🗿 Linh Đường</button>
               <button type="button" class="view-mode-btn" id="btnMode2D" role="tab" aria-selected="false">🏯 Bản 2D</button>
             </div>
             <span class="view-mode-tip" id="viewModeTip">Kéo xoay 360° • Chạm Cửa Chính hoặc Khu để vào</span>
@@ -67,7 +67,7 @@
           <!-- CẤP 1: TOÀN CẢNH LINH ĐƯỜNG 3D -->
           <div class="temple-3d-stage" id="temple3dStage">
             <div class="t3d-controls-bar">
-              <button type="button" class="t3d-ctrl-btn" id="btnTemple3dEnter" title="Bước vào Đại sảnh 3D">🏛️ Đại sảnh</button>
+              <button type="button" class="t3d-ctrl-btn" id="btnTemple3dEnter" title="Bước vào Đại sảnh">🏛️ Đại sảnh</button>
               <button type="button" class="t3d-ctrl-btn" id="btnTemple3dReset" title="Quay về góc nhìn toàn cảnh">🔄 Toàn cảnh</button>
             </div>
             <div class="t3d-khu-rail" id="temple3dRail" aria-label="Chọn nhanh Khu"></div>
@@ -79,7 +79,7 @@
           <div class="hall-3d-stage" id="hall3dStage" hidden>
             <div class="d3d-toolbar">
               <div class="d3d-toolbar-left">
-                <button type="button" class="d3d-back-btn" id="btnHall3dBack">⬅ Toàn cảnh 3D</button>
+                <button type="button" class="d3d-back-btn" id="btnHall3dBack">⬅ Toàn cảnh</button>
                 <span class="d3d-title" id="hall3dTitle">Đại sảnh Linh Đường • 8 Khu</span>
               </div>
               <div class="d3d-toolbar-right">
@@ -104,7 +104,7 @@
             <div class="d3d-toolbar">
               <div class="d3d-toolbar-left">
                 <button type="button" class="d3d-back-btn" id="btnKhu3dBackHall">⬅ Đại sảnh</button>
-                <button type="button" class="tool-btn" id="btnKhu3dBackTemple" title="Về toàn cảnh Linh Đường 3D">🏯 Toàn cảnh</button>
+                <button type="button" class="tool-btn" id="btnKhu3dBackTemple" title="Về toàn cảnh Linh Đường">🏯 Toàn cảnh</button>
                 <div>
                   <div class="d3d-title" id="khu3dTitle">Khu A</div>
                   <div class="d3d-sub" id="khu3dSub"></div>
@@ -168,6 +168,32 @@
         <div class="card-title">🔐 Quản trị</div>
         <div id="adminPanel">
           <p class="muted" id="adminStatus"></p>
+          <details id="settingsBox" class="adm-more" open>
+            <summary><b>⚙️ Cài đặt giao diện &amp; hiển thị</b></summary>
+            <form id="settingsForm" class="m-form" autocomplete="off">
+              <label for="cfgTieuDe">Tiêu đề đầu trang</label>
+              <input id="cfgTieuDe" type="text" placeholder="SỔ LINH VỊ">
+              <label for="cfgPhuDe">Phụ đề</label>
+              <input id="cfgPhuDe" type="text" placeholder="Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến">
+              <label for="cfgTabTraCuu">Tên Tab Tra cứu</label>
+              <input id="cfgTabTraCuu" type="text" placeholder="Tra cứu &amp; Linh Đường">
+              <label for="cfgTabThongBao">Tên Tab Thông báo</label>
+              <input id="cfgTabThongBao" type="text" placeholder="Thông báo">
+              <label for="cfgTenLinhDuong">Tên bảng hiệu Linh Đường</label>
+              <input id="cfgTenLinhDuong" type="text" placeholder="LINH ĐƯỜNG">
+              <label for="cfgTenChuTieu">Tên khung Chú Tiểu</label>
+              <input id="cfgTenChuTieu" type="text" placeholder="Chú Tiểu Dẫn Đường">
+              <label for="cfgSoTangKe">Số tầng kệ mỗi Khu (8 – 20)</label>
+              <input id="cfgSoTangKe" type="number" min="8" max="20" placeholder="15">
+              <label class="cfg-check"><input id="cfgHien2D" type="checkbox"> Hiện thanh chuyển sang Bản 2D</label>
+              <label class="cfg-check"><input id="cfgAnSdt" type="checkbox"> Che bớt số điện thoại liên lạc</label>
+              <div class="btn-row">
+                <button type="submit" id="btnSaveSettings" class="btn-primary">💾 Lưu cài đặt lên Web &amp; Mobile</button>
+                <button type="button" id="btnResetSettings" class="btn-outline">↺ Mặc định</button>
+              </div>
+              <small class="muted">Lưu xong sẽ áp dụng ngay trên máy này và tự đồng bộ cho toàn bộ web &amp; điện thoại.</small>
+            </form>
+          </details>
           <div class="btn-row">
             <button id="btnRefreshQueue" class="btn-outline">🔄 Tải lại hàng đợi</button>
             <button id="btnAdminLogout" class="btn-outline danger">🚪 Đăng xuất</button>
@@ -181,10 +207,10 @@
 
 <!-- CHÚ TIỂU 3D AI AGENT (NỔI GÓC PHẢI DƯỚI) -->
 <div class="monk-widget" id="monkWidget">
-  <div class="monk-panel" id="monkPanel" hidden role="dialog" aria-label="Hỏi Chú Tiểu 3D">
+  <div class="monk-panel" id="monkPanel" hidden role="dialog" aria-label="Hỏi Chú Tiểu">
     <div class="monk-panel-head">
       <div>
-        <div class="monk-panel-title">🙏 Chú Tiểu Dẫn Đường 3D</div>
+        <div class="monk-panel-title" id="monkPanelTitle">🙏 Chú Tiểu Dẫn Đường</div>
         <div class="monk-panel-sub">Nói hoặc gõ tên để tiểu tăng chỉ đúng linh vị</div>
       </div>
       <div class="monk-head-btns">
@@ -208,7 +234,7 @@
       <div class="monk-speech-text">🙏 Thí chủ tìm ai?</div>
       <div class="monk-speech-sub">Chạm để nói hoặc gõ tên</div>
     </div>
-    <button type="button" class="monk-avatar-btn" id="monkAvatarBtn" aria-label="Mở Chú Tiểu 3D dẫn đường">
+    <button type="button" class="monk-avatar-btn" id="monkAvatarBtn" aria-label="Mở Chú Tiểu dẫn đường">
       <div class="monk-avatar-mount" id="monkAvatarMount"></div>
     </button>
   </div>

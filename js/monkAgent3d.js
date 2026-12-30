@@ -613,7 +613,7 @@ export function createMonkAgentController({
     messagesEl.innerHTML = '';
     appendMsg(
       'bot',
-      '🙏 <b>A Di Đà Phật!</b> Tiểu tăng có thể giúp thí chủ tìm linh vị và dẫn đường trên <b>Linh Đường 3D</b>.<br>' +
+      '🙏 <b>A Di Đà Phật!</b> Tiểu tăng có thể giúp thí chủ tìm linh vị và dẫn đường trong <b>Linh Đường</b>.<br>' +
       'Thí chủ hãy <b>gõ</b> hoặc bấm 🎙️ <b>nói</b> họ tên, pháp danh, mã vị trí (VD: <i>A-12</i>) hoặc lệnh như <i>"vào khu B"</i> nhé.'
     );
   }
@@ -730,9 +730,9 @@ export function createMonkAgentController({
       avatar3d.setMood('guiding', 4);
       let reply = '';
       if (intent.target === 'temple') {
-        reply = '🏯 Dạ, tiểu tăng mời thí chủ quay ra ngắm Toàn cảnh Linh Đường 3D ạ.';
+        reply = '🏯 Dạ, tiểu tăng mời thí chủ quay ra ngắm Toàn cảnh Linh Đường ạ.';
       } else if (intent.target === 'hall') {
-        reply = '🏛️ Dạ, tiểu tăng mời thí chủ bước vào Đại sảnh Linh Đường 3D ạ.';
+        reply = '🏛️ Dạ, tiểu tăng mời thí chủ bước vào Đại sảnh Linh Đường ạ.';
       } else if (intent.target === 'khu') {
         reply = intent.oNum
           ? `🚶 Dạ, tiểu tăng dẫn thí chủ đến Khu ${intent.khuId}, Ô số ${intent.oNum} ngay ạ!`
@@ -774,7 +774,7 @@ export function createMonkAgentController({
         'bot',
         `✨ Đã tìm thấy <b>1 linh vị</b>:<br>` +
         renderCardHtml(r, 0) +
-        `<div class="monk-more-note">🚶 Tiểu tăng đang tự động dẫn đường 3D đến <b>${esc(loc)}</b>…</div>`
+        `<div class="monk-more-note">🚶 Tiểu tăng đang tự động dẫn đường đến <b>${esc(loc)}</b>…</div>`
       );
       speakVietnamese(spoken);
       if (onGuideToRecord) {
@@ -794,7 +794,7 @@ export function createMonkAgentController({
       : '';
     appendMsg(
       'bot',
-      `🙏 Tiểu tăng tìm thấy <b>${list.length} linh vị</b> phù hợp. Thí chủ chọn đúng người để tiểu tăng dẫn đường 3D nhé:${cardsHtml}${moreHtml}`
+      `🙏 Tiểu tăng tìm thấy <b>${list.length} linh vị</b> phù hợp. Thí chủ chọn đúng người để tiểu tăng dẫn đường nhé:${cardsHtml}${moreHtml}`
     );
     speakVietnamese(`Tiểu tăng tìm thấy ${list.length} linh vị phù hợp. Thí chủ chọn đúng người trên màn hình để tiểu tăng dẫn đường nhé.`);
   }
@@ -809,7 +809,7 @@ export function createMonkAgentController({
         ${meta ? `<div class="monk-rec-meta">${esc(meta)}</div>` : ''}
         <div class="monk-rec-loc">📍 Khu ${esc(r.k)} · Ô ${esc(r.o)} · Vị trí ${esc(r.s)}</div>
         <div class="monk-rec-actions">
-          <button type="button" class="monk-rec-btn primary" data-monk-guide="${idx}">📍 Dẫn đường 3D</button>
+          <button type="button" class="monk-rec-btn primary" data-monk-guide="${idx}">📍 Dẫn đường</button>
           <button type="button" class="monk-rec-btn secondary" data-monk-detail="${idx}">📋 Chi tiết</button>
         </div>
       </div>
