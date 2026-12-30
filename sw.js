@@ -1,7 +1,11 @@
-const VER = 'solinhvi-v5';
+const VER = 'solinhvi-v6';
 const SHELL = [
-  './', 'index.html', 'style.css', 'app.js', 'config.js', 'parser.js', 'parser-worker.js',
-  'lib/xlsx.full.min.js', 'manifest.webmanifest',
+  './', 'index.html', 'style.css', 'css/monk3d.css',
+  'app.js', 'config.js', 'parser.js', 'parser-worker.js',
+  'js/threeLoader.js', 'js/temple3d.js', 'js/hallMap3d.js',
+  'js/khuCabinet3d.js', 'js/monkAgent3d.js', 'js/main3d.js',
+  'lib/xlsx.full.min.js', 'lib/three.module.min.js',
+  'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'
 ];
 
@@ -24,7 +28,7 @@ self.addEventListener('fetch', e => {
     }).catch(() => caches.open('solinhvi-data').then(c => c.match(url.pathname)).then(r => r || Response.error())));
     return;
   }
-  // Giao diện: trả bản lưu ngay, cập nhật nền; nếu điều hướng lúc mất mạng thì trả index.html
+  // Giao diện & thư viện 3D: trả bản lưu ngay, cập nhật nền; nếu điều hướng lúc mất mạng thì trả index.html
   e.respondWith(caches.open(VER).then(c => c.match(req, { ignoreSearch: true }).then(hit => {
     const net = fetch(req).then(res => {
       if (res.ok) c.put(req, res.clone());

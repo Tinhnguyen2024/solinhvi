@@ -11,17 +11,18 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Sổ Linh Vị">
-<title>Sổ Linh Vị - Tra Cứu & Sơ Đồ Linh Đường</title>
+<title>Sổ Linh Vị - Tra Cứu &amp; Linh Đường 3D</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="css/monk3d.css">
 </head>
 <body>
 <header class="hero">
   <h1 id="appTitle">SỔ LINH VỊ</h1>
-  <p id="appSub">Cổng Thông Tin, Tra Cứu Linh Vị Trực Tuyến</p>
+  <p id="appSub">Cổng Thông Tin, Tra Cứu &amp; Linh Đường 3D Trực Tuyến</p>
   <button id="adminBar" class="admin-pill" hidden></button>
 </header>
 <nav class="tabs">
-  <button class="tab active" data-tab="tra-cuu">Tra cứu &amp; Sơ đồ</button>
+  <button class="tab active" data-tab="tra-cuu">Tra cứu &amp; Linh Đường 3D</button>
   <button class="tab" data-tab="thong-bao">Thông báo</button>
 </nav>
 <div id="installBanner" class="inst-bar" hidden>
@@ -32,67 +33,188 @@
   </div>
 </div>
 
-<main>
+<main class="workspace-container">
   <section id="tab-tra-cuu" class="tab-page active">
-    <div class="card">
-      <form id="searchForm" autocomplete="off">
-        <label for="q">Họ Tên</label>
-        <input id="q" type="search" placeholder="Nhập tên, pháp danh, mã vị trí hoặc SĐT..." enterkeyhint="search">
-        <small>Không cần dấu, tìm từ 1 chữ. Mã vị trí: <b>A-12</b> hoặc <b>A-12-3</b>.</small>
-        <label for="f">Lọc thêm</label>
-        <input id="f" type="search" placeholder="Năm mất, khu, tuổi hoặc SĐT (tùy chọn)..." enterkeyhint="search">
-        <small>Bỏ trống nếu không cần lọc. Ví dụ: <i>canh ty</i>, <i>khu b</i>.</small>
-        <button type="submit" class="btn-primary">Tra cứu thông tin</button>
-      </form>
-    </div>
-    <div id="status" class="status"></div>
-    <div id="results"></div>
+    <div id="workspaceGrid" class="workspace-grid mode-3d">
+      <!-- Cột tìm kiếm & kết quả (trên PC nổi gọn góc trái trên sân khấu 3D) -->
+      <div class="search-column">
+        <div class="card">
+          <form id="searchForm" autocomplete="off">
+            <label for="q">Họ Tên</label>
+            <input id="q" type="search" placeholder="Nhập tên, pháp danh, mã vị trí hoặc SĐT..." enterkeyhint="search">
+            <small>Không cần dấu, tìm từ 1 chữ. Mã vị trí: <b>A-12</b> hoặc <b>A-12-3</b>.</small>
+            <label for="f">Lọc thêm</label>
+            <input id="f" type="search" placeholder="Năm mất, khu, tuổi hoặc SĐT (tùy chọn)..." enterkeyhint="search">
+            <small>Bỏ trống nếu không cần lọc. Ví dụ: <i>canh ty</i>, <i>khu b</i>.</small>
+            <button type="submit" class="btn-primary">Tra cứu thông tin</button>
+          </form>
+        </div>
+        <div id="status" class="status"></div>
+        <div id="results"></div>
+      </div>
 
-    <div class="card temple-card">
-      <div class="card-head">🏯 <span id="templeTitle">LINH ĐƯỜNG</span> (<span id="khuCount">0</span> Khu)</div>
-      <p class="hint">Nhấn vào từng khu để mở sơ đồ các ô và xem chi tiết từng linh vị</p>
-      <div id="temple"><div class="loading-box">Đang tải dữ liệu…</div></div>
+      <!-- Cột mô hình Linh Đường 3D (3 cấp) & Bản 2D dự phòng -->
+      <div class="temple-column">
+        <div class="temple-panel-card">
+          <div class="view-mode-bar" id="viewModeBar">
+            <div class="view-mode-switch" role="tablist" aria-label="Chế độ xem Linh Đường">
+              <button type="button" class="view-mode-btn active" id="btnMode3D" role="tab" aria-selected="true">🗿 Linh Đường 3D</button>
+              <button type="button" class="view-mode-btn" id="btnMode2D" role="tab" aria-selected="false">🏯 Bản 2D</button>
+            </div>
+            <span class="view-mode-tip" id="viewModeTip">Kéo xoay 360° • Chạm Cửa Chính hoặc Khu để vào</span>
+          </div>
+
+          <!-- CẤP 1: TOÀN CẢNH LINH ĐƯỜNG 3D -->
+          <div class="temple-3d-stage" id="temple3dStage">
+            <div class="t3d-controls-bar">
+              <button type="button" class="t3d-ctrl-btn" id="btnTemple3dEnter" title="Bước vào Đại sảnh 3D">🏛️ Đại sảnh</button>
+              <button type="button" class="t3d-ctrl-btn" id="btnTemple3dReset" title="Quay về góc nhìn toàn cảnh">🔄 Toàn cảnh</button>
+            </div>
+            <div class="t3d-khu-rail" id="temple3dRail" aria-label="Chọn nhanh Khu"></div>
+            <div class="t3d-mount" id="temple3dMount"></div>
+            <div class="t3d-hud" id="temple3dHud" hidden></div>
+          </div>
+
+          <!-- CẤP 2: ĐẠI SẢNH LINH ĐƯỜNG 3D (8 KHU A–H + CHÚ TIỂU 1M7 ĐI BỘ) -->
+          <div class="hall-3d-stage" id="hall3dStage" hidden>
+            <div class="d3d-toolbar">
+              <div class="d3d-toolbar-left">
+                <button type="button" class="d3d-back-btn" id="btnHall3dBack">⬅ Toàn cảnh 3D</button>
+                <span class="d3d-title" id="hall3dTitle">Đại sảnh Linh Đường • 8 Khu</span>
+              </div>
+              <div class="d3d-toolbar-right">
+                <button type="button" class="tool-btn" id="btnHall3dReset" title="Đặt lại góc nhìn">🔄 Góc nhìn</button>
+              </div>
+            </div>
+            <div class="d3d-legend">
+              <span class="lg-item"><span class="lg-dot c-empty"></span>Còn trống</span>
+              <span class="lg-item"><span class="lg-dot c-part"></span>Đã có một phần</span>
+              <span class="lg-item"><span class="lg-dot c-full"></span>Đã đầy</span>
+              <span class="lg-item"><span class="lg-dot c-focus"></span>Có kết quả tìm</span>
+            </div>
+            <div class="f3d-status-bar" id="hall3dStatus" hidden></div>
+            <div class="hall-3d-viewport">
+              <div class="t3d-mount" id="hall3dMount"></div>
+              <div class="f3d-controls" id="hall3dControls"></div>
+            </div>
+          </div>
+
+          <!-- CẤP 3: TỦ / KỆ 3D BÊN TRONG TỪNG KHU + CHÚ TIỂU 1M7 -->
+          <div class="khu-3d-stage" id="khu3dStage" hidden>
+            <div class="d3d-toolbar">
+              <div class="d3d-toolbar-left">
+                <button type="button" class="d3d-back-btn" id="btnKhu3dBackHall">⬅ Đại sảnh</button>
+                <button type="button" class="tool-btn" id="btnKhu3dBackTemple" title="Về toàn cảnh Linh Đường 3D">🏯 Toàn cảnh</button>
+                <div>
+                  <div class="d3d-title" id="khu3dTitle">Khu A</div>
+                  <div class="d3d-sub" id="khu3dSub"></div>
+                </div>
+              </div>
+              <div class="d3d-toolbar-right">
+                <select class="tool-select" id="khu3dSelect" aria-label="Đổi nhanh Khu"></select>
+                <input id="khu3dGoO" class="khu3d-go-input" type="number" inputmode="numeric" placeholder="Đến ô số...">
+                <button type="button" class="btn-small" id="btnKhu3dGoO">Đi</button>
+                <button type="button" class="tool-btn" id="btnKhu3dReset" title="Xem toàn tủ">🔄 Toàn tủ</button>
+              </div>
+            </div>
+            <div class="d3d-legend">
+              <span class="lg-item"><span class="lg-dot c-empty"></span>Còn trống</span>
+              <span class="lg-item"><span class="lg-dot c-part"></span>Có một phần</span>
+              <span class="lg-item"><span class="lg-dot c-full"></span>Đã đầy</span>
+              <span class="lg-item"><span class="lg-dot c-focus"></span>Ô đang tìm (Chạm Ô để xem bài vị)</span>
+            </div>
+            <div class="khu-3d-viewport">
+              <div class="t3d-mount" id="khu3dMount"></div>
+              <div class="d3d-focus-hud" id="khu3dFocusHud" hidden></div>
+            </div>
+          </div>
+
+          <!-- BẢN 2D DỰ PHÒNG (GIỮ NGUYÊN MÔ HÌNH CŨ) -->
+          <div class="temple-2d-wrap" id="temple2dWrap" hidden>
+            <div class="card-head">🏯 <span id="templeTitle">LINH ĐƯỜNG</span> (<span id="khuCount">0</span> Khu)</div>
+            <p class="hint">Nhấn vào từng khu để mở sơ đồ các ô và xem chi tiết từng linh vị</p>
+            <div id="temple"><div class="loading-box">Đang tải dữ liệu…</div></div>
+          </div>
+        </div>
+      </div>
     </div>
   </section>
 
   <section id="tab-thong-bao" class="tab-page">
-    <div class="card">
-      <div class="card-title">📢 Thông báo</div>
-      <div id="notices"></div>
-    </div>
-    <div class="card">
-      <div class="card-title">📱 Cài ứng dụng lên điện thoại</div>
-      <div id="installBox">
-        <button id="btnInstall" class="btn-primary" hidden>Cài đặt ứng dụng</button>
-        <p class="muted"><b>Android (Chrome):</b> bấm nút ⋮ → <i>Thêm vào màn hình chính / Cài đặt ứng dụng</i>.<br>
-        <b>iPhone (Safari):</b> bấm nút Chia sẻ ⬆ → <i>Thêm vào MH chính</i>.</p>
+    <div style="max-width:820px;margin:0 auto">
+      <div class="card">
+        <div class="card-title">📢 Thông báo</div>
+        <div id="notices"></div>
       </div>
-    </div>
-    <div id="dataCard" class="card" hidden>
-      <div class="card-title">📊 Dữ liệu linh vị</div>
-      <div id="dataInfo">Đang tải…</div>
-      <div class="btn-row">
-        <button id="btnReload" class="btn-outline">🔄 Kiểm tra cập nhật</button>
-        <label class="btn-outline file-btn">📂 Nạp file Excel từ máy
-          <input id="fileInput" type="file" accept=".xlsx,.xls,.xlsm" hidden>
-        </label>
-      </div>
-    </div>
-    <div id="adminCard" class="card" hidden>
-      <div class="card-title">🔐 Quản trị</div>
-      <div id="adminPanel">
-        <p class="muted" id="adminStatus"></p>
-        <div class="btn-row">
-          <button id="btnRefreshQueue" class="btn-outline">🔄 Tải lại hàng đợi</button>
-          <button id="btnAdminLogout" class="btn-outline danger">🚪 Đăng xuất</button>
+      <div class="card">
+        <div class="card-title">📱 Cài ứng dụng lên điện thoại</div>
+        <div id="installBox">
+          <button id="btnInstall" class="btn-primary" hidden>Cài đặt ứng dụng</button>
+          <p class="muted"><b>Android (Chrome):</b> bấm nút ⋮ → <i>Thêm vào màn hình chính / Cài đặt ứng dụng</i>.<br>
+          <b>iPhone (Safari):</b> bấm nút Chia sẻ ⬆ → <i>Thêm vào MH chính</i>.</p>
         </div>
-        <div id="adminQueueList" class="queue-list"></div>
+      </div>
+      <div id="dataCard" class="card" hidden>
+        <div class="card-title">📊 Dữ liệu linh vị</div>
+        <div id="dataInfo">Đang tải…</div>
+        <div class="btn-row">
+          <button id="btnReload" class="btn-outline">🔄 Kiểm tra cập nhật</button>
+          <label class="btn-outline file-btn">📂 Nạp file Excel từ máy
+            <input id="fileInput" type="file" accept=".xlsx,.xls,.xlsm" hidden>
+          </label>
+        </div>
+      </div>
+      <div id="adminCard" class="card" hidden>
+        <div class="card-title">🔐 Quản trị</div>
+        <div id="adminPanel">
+          <p class="muted" id="adminStatus"></p>
+          <div class="btn-row">
+            <button id="btnRefreshQueue" class="btn-outline">🔄 Tải lại hàng đợi</button>
+            <button id="btnAdminLogout" class="btn-outline danger">🚪 Đăng xuất</button>
+          </div>
+          <div id="adminQueueList" class="queue-list"></div>
+        </div>
       </div>
     </div>
   </section>
 </main>
 
-<!-- Sơ đồ 1 khu -->
+<!-- CHÚ TIỂU 3D AI AGENT (NỔI GÓC PHẢI DƯỚI) -->
+<div class="monk-widget" id="monkWidget">
+  <div class="monk-panel" id="monkPanel" hidden role="dialog" aria-label="Hỏi Chú Tiểu 3D">
+    <div class="monk-panel-head">
+      <div>
+        <div class="monk-panel-title">🙏 Chú Tiểu Dẫn Đường 3D</div>
+        <div class="monk-panel-sub">Nói hoặc gõ tên để tiểu tăng chỉ đúng linh vị</div>
+      </div>
+      <div class="monk-head-btns">
+        <button type="button" class="monk-icon-btn" id="monkVoiceBtn" title="Đang bật giọng đọc Chú Tiểu">🔊</button>
+        <button type="button" class="monk-icon-btn" id="monkClearBtn" title="Làm mới hội thoại">↺</button>
+        <button type="button" class="monk-icon-btn" id="monkPanelClose" title="Đóng">✕</button>
+      </div>
+    </div>
+    <div class="monk-messages" id="monkMessages"></div>
+    <div class="monk-mic-status" id="monkMicStatus" hidden>🎙️ Tiểu tăng đang lắng nghe…</div>
+    <form class="monk-input-form" id="monkForm" autocomplete="off">
+      <input type="text" class="monk-input" id="monkInput" placeholder="Gõ tên, mã A-12 hoặc 'vào khu B'...">
+      <button type="button" class="monk-mic-btn" id="monkMicBtn" title="Bấm để nói tiếng Việt">🎙️</button>
+      <button type="submit" class="monk-send-btn">Gửi</button>
+    </form>
+  </div>
+
+  <div class="monk-trigger-row">
+    <div class="monk-speech-bubble" id="monkBubble" role="button" tabindex="0">
+      <button type="button" class="monk-bubble-x" id="monkBubbleClose" data-bubble-close aria-label="Ẩn gợi ý">✕</button>
+      <div class="monk-speech-text">🙏 Thí chủ tìm ai?</div>
+      <div class="monk-speech-sub">Chạm để nói hoặc gõ tên</div>
+    </div>
+    <button type="button" class="monk-avatar-btn" id="monkAvatarBtn" aria-label="Mở Chú Tiểu 3D dẫn đường">
+      <div class="monk-avatar-mount" id="monkAvatarMount"></div>
+    </button>
+  </div>
+</div>
+
+<!-- Sơ đồ 1 khu (Chế độ 2D) -->
 <div id="khuView" class="overlay" hidden>
   <div class="ov-head">
     <button class="icon-btn" data-close aria-label="Quay lại">←</button>
@@ -110,7 +232,7 @@
   <div class="ov-body"><div id="oGrid" class="o-grid"></div></div>
 </div>
 
-<!-- Chi tiết 1 ô -->
+<!-- Chi tiết 1 ô (Dùng chung cho cả 3D và 2D) -->
 <div id="oSheet" class="sheet" hidden>
   <div class="sheet-panel">
     <div class="sheet-head">
@@ -208,5 +330,6 @@
 
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script type="module" src="js/main3d.js"></script>
 </body>
 </html>

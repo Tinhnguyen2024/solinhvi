@@ -121,6 +121,7 @@ function useData(entry) {
   $('#q').placeholder = S.hasContact ? 'Nhập tên, pháp danh, mã vị trí hoặc SĐT...' : 'Nhập tên, pháp danh hoặc mã vị trí...';
   $('#f').placeholder = S.hasContact ? 'Năm mất, khu, tuổi hoặc SĐT (tùy chọn)...' : 'Năm mất, khu hoặc tuổi (tùy chọn)...';
   renderTemple(); renderInfo();
+  window.dispatchEvent(new CustomEvent('slv:data', { detail: { khus: S.khus } }));
   handleHash();
 }
 
@@ -143,21 +144,15 @@ function parsePos(q) {
   return { k, o: +m[2], s: m[3] ? +m[3] : null };
 }
 
-function doSearch() {
-  const qRaw = $('#q').value.trim(), fRaw = $('#f').value.trim();
-  const box = $('#results');
-  if (!S.entry) { setStatus('Dữ liệu chưa tải xong, vui lòng đợi…', true); return; }
-  if (!qRaw && !fRaw) { box.innerHTML = ''; setStatus(S.hasContact ? 'Vui lòng nhập họ tên, pháp danh, mã vị trí hoặc số điện thoại.' : 'Vui lòng nhập họ tên, pháp danh hoặc mã vị trí.', true); return; }
-  setStatus('');
+function queryRecords(qRaw, fRaw) {
+  if (!S.entry) return { ready: false, list: [], pos: null, tokens: [] };
   const q = norm(qRaw).replace(/\s+/g, ' ').trim();
   const pos = parsePos(q);
   if (pos && !fRaw) {
-    const k = S.khuMap[pos.k], arr = k.os.get(pos.o);
-    if (!arr) { renderResults([], qRaw); setStatus('Không có ô số ' + pos.o + ' trong Khu ' + pos.k + '.', true); return; }
-    S.tokens = [];
-    renderResults(arr.filter(r => r.t && (!pos.s || r.s === pos.s)), qRaw);
-    openKhu(pos.k, { o: pos.o, s: pos.s });
-    return;
+    const k = S.khuMap[pos.k], arr = k && k.os.get(pos.o);
+    if (!arr) return { ready: true, list: [], pos, tokens: [], missingO: true };
+    const list = arr.filter(r => r.t && (!pos.s || r.s === pos.s));
+    return { ready: true, list, pos, tokens: [] };
   }
   const tokens = q ? q.split(' ') : [];
   const txt = tokens.filter(t => !/^\d+$/.test(t)), nums = tokens.filter(t => /^\d+$/.test(t));
@@ -193,9 +188,47 @@ function doSearch() {
     if (ok) out.push({ r, score });
   }
   out.sort((a, b) => b.score - a.score || (a.r.k < b.r.k ? -1 : a.r.k > b.r.k ? 1 : 0) || a.r.o - b.r.o || a.r.s - b.r.s);
-  S.tokens = txt;
-  renderResults(out.map(x => x.r), qRaw || fRaw);
-  markTempleHits(out.map(x => x.r));
+  return { ready: true, list: out.map(x => x.r), pos: null, tokens: txt };
+}
+
+function goToLocationSmart(khuId, opt = {}) {
+  if (window.SLV_3D && window.SLV_3D.is3DActive()) {
+    window.SLV_3D.openKhu(khuId, opt);
+  } else {
+    openKhu(khuId, opt);
+  }
+}
+
+function doSearch() {
+  const qRaw = $('#q').value.trim(), fRaw = $('#f').value.trim();
+  const box = $('#results');
+  if (!S.entry) { setStatus('Dữ liệu chưa tải xong, vui lòng đợi…', true); return; }
+  if (!qRaw && !fRaw) {
+    box.innerHTML = '';
+    setStatus(S.hasContact ? 'Vui lòng nhập họ tên, pháp danh, mã vị trí hoặc số điện thoại.' : 'Vui lòng nhập họ tên, pháp danh hoặc mã vị trí.', true);
+    window.dispatchEvent(new CustomEvent('slv:search', { detail: { list: [] } }));
+    return;
+  }
+  setStatus('');
+  const res = queryRecords(qRaw, fRaw);
+  if (res.pos && !fRaw) {
+    if (res.missingO) {
+      renderResults([], qRaw);
+      setStatus('Không có ô số ' + res.pos.o + ' trong Khu ' + res.pos.k + '.', true);
+      window.dispatchEvent(new CustomEvent('slv:search', { detail: { list: [] } }));
+      return;
+    }
+    S.tokens = [];
+    renderResults(res.list, qRaw);
+    markTempleHits(res.list);
+    window.dispatchEvent(new CustomEvent('slv:search', { detail: { list: res.list } }));
+    goToLocationSmart(res.pos.k, { o: res.pos.o, s: res.pos.s, rec: res.list.length === 1 ? res.list[0] : null });
+    return;
+  }
+  S.tokens = res.tokens;
+  renderResults(res.list, qRaw || fRaw);
+  markTempleHits(res.list);
+  window.dispatchEvent(new CustomEvent('slv:search', { detail: { list: res.list } }));
 }
 
 function hl(text, ntext) {
@@ -329,7 +362,8 @@ function openKhu(id, opt = {}) {
 }
 function closeKhu() { $('#khuView').hidden = true; S.curKhu = null; }
 
-function openO(o, target) {
+function openO(o, target, khuOverride) {
+  if (khuOverride) S.curKhu = String(khuOverride).toUpperCase();
   const k = S.khuMap[S.curKhu]; const arr = k && k.os.get(o); if (!arr) return;
   S.curO = o;
   document.querySelectorAll('.oc.sel').forEach(e => e.classList.remove('sel'));
@@ -396,19 +430,45 @@ function handleHash() {
   const m = decodeURIComponent(location.hash).match(/#vi=([A-Za-z])-(\d+)(?:-(\d+))?/);
   if (m && S.khuMap[m[1].toUpperCase()] && $('#khuView').hidden) {
     history.replaceState(null, '', location.pathname + location.search);
-    openKhu(m[1].toUpperCase(), { o: +m[2], s: m[3] ? +m[3] : null });
+    const kId = m[1].toUpperCase(), oNum = +m[2], sNum = m[3] ? +m[3] : null;
+    const arr = S.khuMap[kId].os.get(oNum) || [];
+    const rec = sNum ? arr.find(r => r.s === sNum) : null;
+    goToLocationSmart(kId, { o: oNum, s: sNum, rec });
   }
 }
+
+/* Cầu nối chuẩn cho module Linh Đường 3D & Chú Tiểu 3D */
+window.SLV_API = {
+  getState: () => ({ entry: S.entry, khus: S.khus, khuMap: S.khuMap, named: S.named, ready: !!S.entry, config: C }),
+  searchQuery: (qRaw, fRaw, { updateDom = false } = {}) => {
+    const res = queryRecords(qRaw || '', fRaw || '');
+    if (updateDom && res.ready) {
+      if ($('#q')) $('#q').value = qRaw || '';
+      if ($('#f')) $('#f').value = fRaw || '';
+      S.tokens = res.tokens || [];
+      renderResults(res.list, qRaw || fRaw || '');
+      markTempleHits(res.list);
+      setStatus('');
+    }
+    return res;
+  },
+  openO: (khuId, oNum, targetStt) => openO(Number(oNum), targetStt ? Number(targetStt) : null, khuId),
+  openDetail: (rec, fromMap) => openDetail(rec, fromMap),
+  openKhu2D: (khuId, opt) => openKhu(khuId, opt),
+  findRec,
+  toast
+};
 
 /* ---------------- Sự kiện ---------------- */
 document.addEventListener('DOMContentLoaded', () => {
   $('#appTitle').textContent = C.TIEU_DE; $('#appSub').textContent = C.PHU_DE;
-  $('#templeTitle').textContent = C.TEN_LINH_DUONG; document.title = C.TIEU_DE + ' - Tra Cứu & Sơ Đồ Linh Đường';
+  $('#templeTitle').textContent = C.TEN_LINH_DUONG; document.title = C.TIEU_DE + ' - Tra Cứu & Linh Đường 3D';
   renderInfo();
 
   document.querySelectorAll('.tab').forEach(b => b.addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === b));
     document.querySelectorAll('.tab-page').forEach(p => p.classList.toggle('active', p.id === 'tab-' + b.dataset.tab));
+    window.dispatchEvent(new CustomEvent('slv:tab', { detail: { tab: b.dataset.tab } }));
   }));
   $('#searchForm').addEventListener('submit', e => { e.preventDefault(); document.activeElement.blur(); doSearch(); });
 
@@ -416,7 +476,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const t = e.target.closest('button,[data-close]'); if (!t) return;
     if (t.matches('[data-close]')) { closeTop(); return; }
     if (t.id === 'btnMore') { moreResults(); return; }
-    if (t.dataset.goto) { const [k, o, s] = t.dataset.goto.split('-'); openKhu(k, { o: +o, s: +s }); return; }
+    if (t.dataset.goto) {
+      const rec = findRec(t.dataset.goto);
+      const [k, o, s] = t.dataset.goto.split('-');
+      goToLocationSmart(k, { o: +o, s: +s, rec });
+      return;
+    }
     if (t.dataset.khu) { openKhu(t.dataset.khu); return; }
     if (t.dataset.o) { openO(+t.dataset.o); return; }
     if (t.dataset.rec) { const r = findRec(t.dataset.rec); if (r) openDetail(r, true); return; }
@@ -432,7 +497,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#adminLoginModal').addEventListener('click', e => { if (e.target.id === 'adminLoginModal') closeTop(); });
   $('#editModal').addEventListener('click', e => { if (e.target.id === 'editModal') closeTop(); });
   $('#installGuideModal').addEventListener('click', e => { if (e.target.id === 'installGuideModal') closeTop(); });
-  $('#btnDetailMap').addEventListener('click', async () => { const r = S.detailRec; await closeAll(); openKhu(r.k, { o: r.o, s: r.s }); });
+  $('#btnDetailMap').addEventListener('click', async () => { const r = S.detailRec; await closeAll(); goToLocationSmart(r.k, { o: r.o, s: r.s, rec: r }); });
   $('#btnDetailEdit').addEventListener('click', () => { if (isAdmin() && S.detailRec) openEditModal('edit', S.detailRec); });
   $('#adminBar').addEventListener('click', () => {
     document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x.dataset.tab === 'thong-bao'));
