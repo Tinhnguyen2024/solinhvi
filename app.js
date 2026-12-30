@@ -616,7 +616,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let swReloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || swReloading) return;
+      swReloading = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      reg.update().catch(() => { });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) reg.update().catch(() => { });
+      });
+    }).catch(() => { });
+  }
   initAdmin();
   loadData(false);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.entry && Date.now() - (S.lastCheck || 0) > 5 * 60e3) { S.lastCheck = Date.now(); loadData(false); } });
